@@ -36,3 +36,36 @@ export function waveform(canvas) {
     }
     const sorted = [...bars].sort((a,b)=>a-b)
     const lo = sorted[Math.floor(count*.05)]*.78
+    const hi = sorted[Math.floor(count*.99)] || 1
+    bars = bars.map(value => Math.min(1, .07 + .92 * Math.max(0, (value-lo)/(hi-lo))))
+    draw()
+  }
+  function draw() {
+    ctx.clearRect(0,0,width,height)
+    const thick = Math.max(2,gap*.56)
+    const fill = ctx.createLinearGradient(0,0,width,0)
+    fill.addColorStop(0,'#ffcee8')
+    fill.addColorStop(1,'#ddd8ff')
+    bars.forEach((value,i) => {
+      const fraction = i/bars.length
+      const size = Math.max(thick,value*(height-3))
+      ctx.fillStyle = fraction <= progress ? fill : fraction <= preview ? '#f4e9ffda' : '#dfd3ff99'
+      const x = gap * (i+.5) - thick/2
+      ctx.beginPath()
+      if (ctx.roundRect) ctx.roundRect(x,(height-size)/2,thick,size,thick/2)
+      else ctx.rect(x,(height-size)/2,thick,size)
+      ctx.fill()
+    })
+  }
+  let previous = -1
+  function paint(position, hover = -1) {
+    progress = position
+    const bar = Math.floor(position * bars.length)
+    if (previous === bar && preview === hover) return
+    previous = bar
+    preview = hover
+    draw()
+  }
+  new ResizeObserver(resize).observe(canvas)
+  return {analyse, paint}
+}

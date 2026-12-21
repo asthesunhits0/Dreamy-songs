@@ -1,0 +1,544 @@
+import {setupLibrary} from './library.js'
+import {songFile} from './library-api.js'
+import {decode, speed, Player, exportLength, renderSong} from './audio.js'
+import {readTags} from './tags.js'
+import {waveform} from './wave.js'
+
+const $ = selector => document.querySelector(selector)
+const id = name => document.getElementById(name)
+const svg = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>'
+const icon = (button, name) => button.querySelector('use').setAttribute('href','#i-'+name)
+const label = (button, title) => {
+  button.title = title
+  button.setAttribute('aria-label',title)
+}
+function time(seconds) {
+  const s = Math.max(0,Math.floor(seconds))
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2,'0')
+}
+let toastTimer
+function notify(message) {
+  clearTimeout(toastTimer)
+  const toast = id('toast')
+  toast.textContent = message
+  toast.hidden = false
+  toastTimer = setTimeout(() => toast.hidden = true, 3600)
+}
+
+const presets = [
+  {name:'Daydream',icon:'cloud',speed:88,reverb:45,echo:20,warmth:35},
+  {name:'Moonlight',icon:'moon',speed:79,reverb:60,echo:32,warmth:57},
+  {name:'Sunlit',icon:'warmth',speed:96,reverb:28,echo:12,warmth:46},
+  {name:'Deep space',icon:'echo',speed:72,reverb:80,echo:52,warmth:24}
+]
+const params = ['speed','reverb','echo','warmth']
+let settings = {...presets[0],on:true}
+let lastPreset = presets[0]
+const engine = new Player(settings, ended)
+const queue = [
+  {title:'Weightless',artist:'Drift',art:'./media/weightless.webp',url:'./media/weightless.mp3'},
+  {title:'Midnight',artist:'Drift',art:'./media/dusk.webp',url:'./media/midnight.mp3'}
+]
+let active = null, pending = null, requestID = 0, intent = false
+let repeat = false, seeking = false, frame, lastVolume = 85
+const wave = waveform(id('wave'))
+const seek = id('seek')
+const play = id('play')
+const queueDialog = id('queue-dialog')
+const exportDialog = id('export-dialog')
+
+function updateTime(hover = -1) {
+  if (!engine.buffer) return
+  const pos = seeking ? Number(seek.value)/1000 : engine.position / engine.buffer.duration
+  const duration = engine.buffer.duration / speed(settings)
+  if (!seeking) seek.value = pos * 1000
+  wave.paint(pos,hover)
+  const elapsed = time(pos * duration), total = time(duration)
+  if (id('elapsed').textContent !== elapsed || id('duration').textContent !== total) {
+    id('elapsed').textContent = elapsed
+    id('duration').textContent = total
+    seek.setAttribute('aria-valuetext', elapsed+' of '+total)
+  }
+}
+function tick() {
+  updateTime()
+  if (engine.playing) frame = requestAnimationFrame(tick)
+}
+function setPlaybackUI() {
+  cancelAnimationFrame(frame)
+  const playing = engine.playing
+  document.body.classList.toggle('playing', playing)
+  icon(play, playing ? 'pause':'play')
+  label(play, playing ? 'Pause':'Play')
+  id('export').disabled = !engine.buffer || !!pending
+  seek.disabled = !engine.buffer
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing':'paused'
+  if (queueDialog.open) showTracks()
+  tick()
+}
+async function togglePlay() {
+  if (pending) {
+    intent = !intent
+    if (intent) unlock()
+    notify(intent ? 'Playing as soon as the song is ready…':'Playback paused')
+    return
+  }
+  if (!engine.buffer) return loadTrack(queue[0],true)
+  if (engine.playing) engine.pause()
+  else {
+    if (!await unlock() || pending) return
+    engine.play()
+  }
+  setPlaybackUI()
+}
+async function unlock() {
+  try {
+    await engine.unlock()
+    return true
+  } catch {
+    notify('Playback is unavailable. Try opening Drift in a newer browser.')
+    return false
+  }
+}
+function ended() {
+  if (pending) {
+    setPlaybackUI()
+    return
+  }
+  const next = queue.indexOf(active) + 1
+  if (repeat) {
+    engine.pause()
+    engine.play()
+    setPlaybackUI()
+  } else if (next < queue.length) loadTrack(queue[next],true)
+  else setPlaybackUI()
+}
+function skip(change) {
+  if (change < 0 && engine.position / engine.rate > 3 && !pending) {
+    engine.seek(0)
+    if (!engine.playing) togglePlay()
+    else setPlaybackUI()
+    return
+  }
+  const index = (Math.max(0,queue.indexOf(pending || active)) + change + queue.length) % queue.length
+  loadTrack(queue[index],true)
+}
+async function loadTrack(track, autoplay, attempts = 0) {
+  const request = ++requestID
+  intent = autoplay
+  if (autoplay) unlock()
+  pending = track
+  setPlaybackUI()
+  const loadingTimer = setTimeout(() => {
+    if (request === requestID) notify('Loading '+track.title+'…')
+  },400)
+  try {
+    let audio
+    if (active === track) audio = engine.buffer
+    else {
+      let source = track.file
+      if (track.cloud) {
+        source = await songFile(track.cloud)
+        if (request !== requestID) return
+        const tags = await readTags(source)
+        if (request !== requestID) return
+        if (tags.cover && !track.art.startsWith('blob:')) track.art=URL.createObjectURL(tags.cover)
+      }
+      const bytes = source ? await source.arrayBuffer() : await fetch(track.url).then(response => {
+        if (!response.ok) throw new Error('Unavailable audio')
+        return response.arrayBuffer()
+      })
+      if (request !== requestID) return
+      audio = await decode(bytes)
+    }
+    if (request !== requestID) return
+    clearTimeout(loadingTimer)
+    if (id('toast').textContent.startsWith('Loading ')) id('toast').hidden = true
+    engine.load(audio)
+    active = track
+    pending = null
+    seeking = false
+    wave.analyse(audio)
+    updateInfo()
+    if (intent && await unlock() && request === requestID) engine.play()
+  } catch (error) {
+    if (request !== requestID) return
+    pending = null
+    if (track.cloud && error.status) {
+      if (error.status===401) clearLibraryQueue()
+      else if (error.status===404) clearLibraryQueue(track.cloud.id)
+      notify(error.message)
+      return
+    }
+    const previousIndex = queue.indexOf(track)
+    if (track.file && track !== active && previousIndex >= 0) {
+      removeTrack(track)
+      if (attempts < 15 && queue[previousIndex]?.file && queue[previousIndex] !== active) {
+        notify('Skipped an unreadable file.')
+        return loadTrack(queue[previousIndex],intent,attempts+1)
+      }
+    }
+    notify('Couldn’t play this file. Try an MP3, WAV, FLAC or another browser-supported song.')
+    if (!active && queue[0] !== track) return loadTrack(queue[0],false)
+  } finally {
+    clearTimeout(loadingTimer)
+    if (request === requestID) setPlaybackUI()
+  }
+}
+function updateInfo() {
+  if (!active) return
+  id('title').textContent = active.title
+  id('title').title = active.title
+  id('title').classList.toggle('long',active.title.length > 13)
+  id('artist').textContent = active.artist
+  id('demo').hidden = !!(active.file || active.cloud)
+  id('cover').src = active.art
+  document.title = active.title+' — Drift'
+  if ('mediaSession' in navigator && window.MediaMetadata) {
+    navigator.mediaSession.metadata = new MediaMetadata({title:active.title,artist:active.artist,artwork:[{src:active.art}]})
+  }
+}
+id('cover').onerror = () => {
+  if ((active?.file || active?.cloud) && active.art !== './media/dusk.webp') {
+    URL.revokeObjectURL(active.art)
+    active.art = './media/dusk.webp'
+    updateInfo()
+  }
+}
+function removeTrack(track) {
+  if (track === active || pending === track) return
+  const index = queue.indexOf(track)
+  if (index !== -1) queue.splice(index,1)
+  if (track.art.startsWith('blob:')) URL.revokeObjectURL(track.art)
+  if (queueDialog.open) showTracks()
+}
+function showTracks() {
+  const tracks = id('tracks')
+  tracks.replaceChildren()
+  for (const track of queue) {
+    const row = document.createElement('div')
+    const current = track === active
+    row.className = 'track' + (current?' current':'')
+    const btn = document.createElement('button')
+    btn.innerHTML = '<img alt=""><span><span></span><small></small></span>'
+    btn.querySelector('img').src = track.art
+    btn.querySelector('span span').textContent = track.title
+    btn.querySelector('small').textContent = track === pending ? 'Loading…' : track.artist + (track.cloud ? ' · Library' : track.file ? '' : ' · Demo track')
+    if (current) btn.insertAdjacentHTML('beforeend',svg(engine.playing?'pause':'play'))
+    btn.title = track.title
+    btn.onclick = () => {
+      queueDialog.close()
+      if (current && !pending) togglePlay()
+      else loadTrack(track,true)
+    }
+    row.append(btn)
+    if ((track.file || track.cloud) && !current && pending !== track) {
+      const remove = document.createElement('button')
+      remove.innerHTML = svg('x')
+      label(remove,'Remove '+track.title)
+      remove.onclick = () => removeTrack(track)
+      row.append(remove)
+    }
+    tracks.append(row)
+  }
+}
+function addFiles(files) {
+  const songs = [...files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|mp4|wav|flac|ogg|weba|webm|oga|opus|aac|aiff?|caf|alac)$/i.test(f.name))
+  if (!songs.length) {
+    notify('Choose an audio file, such as MP3, WAV, M4A or FLAC.')
+    return
+  }
+  queueDialog.close()
+  const additions = songs.map(file => {
+    const name = file.name.replace(/\.[^.]+$/,'').replace(/_/g,' ')
+    const [first,...rest] = name.split(/\s[-–—]\s/)
+    const title = rest.join(' – ') || first || file.name
+    const artist = rest.length ? first : 'Local audio'
+    return {file,title,artist,art:'./media/dusk.webp'}
+  })
+  queue.push(...additions)
+  loadTrack(additions[0],true)
+  // Only keep file references in the queue. Decode one song at a time.
+  ;(async () => {
+    for (const track of additions) {
+      const tags = await readTags(track.file)
+      if (!queue.includes(track)) continue
+      if (tags.artist) track.artist = tags.artist
+      if (tags.title) track.title = tags.title
+      if (tags.cover) track.art = URL.createObjectURL(tags.cover)
+      if (active === track) updateInfo()
+      if (queueDialog.open) showTracks()
+    }
+  })()
+  if (songs.length > 1) notify(songs.length+' songs added to your queue')
+}
+
+document.querySelectorAll('.add-song').forEach(button => button.onclick = () => id('files').click())
+id('files').onchange = event => {
+  if (event.target.files.length) addFiles(event.target.files)
+  event.target.value = ''
+}
+let dragging = 0
+document.addEventListener('dragenter', event => {
+  if (event.dataTransfer.types.includes('Files') && !document.querySelector('dialog[open]')) {
+    event.preventDefault()
+    dragging++
+    $('.drop').hidden = false
+  }
+})
+document.addEventListener('dragleave', () => {
+  dragging = Math.max(0,dragging-1)
+  if (!dragging) $('.drop').hidden = true
+})
+document.addEventListener('dragover',event => event.preventDefault())
+document.addEventListener('drop',event => {
+  event.preventDefault()
+  dragging = 0
+  $('.drop').hidden = true
+  if (event.dataTransfer.files.length && !document.querySelector('dialog[open]')) addFiles(event.dataTransfer.files)
+})
+id('queue-button').onclick = () => {showTracks(); queueDialog.showModal()}
+play.onclick = togglePlay
+id('previous').onclick = () => skip(-1)
+id('next').onclick = () => skip(1)
+id('repeat').onclick = () => {
+  repeat = !repeat
+  id('repeat').setAttribute('aria-pressed',String(repeat))
+  notify(repeat?'Repeating this song':'Repeat off')
+}
+seek.oninput = () => {
+  seeking = true
+  updateTime()
+}
+function finishSeek() {
+  if (!seeking || !engine.buffer) return
+  engine.seek(Number(seek.value)/1000 * engine.buffer.duration)
+  seeking = false
+  setPlaybackUI()
+}
+seek.onchange = finishSeek
+seek.onpointercancel = finishSeek
+seek.onpointermove = event => {
+  if (event.pointerType === 'mouse' && !seeking) updateTime(event.offsetX/seek.clientWidth)
+}
+seek.onpointerleave = () => updateTime()
+
+const popovers = [['preset-button','preset-list'],['volume-button','volume-panel']]
+function closeMenus(except) {
+  for (const [key,panel] of popovers) {
+    if (except && id(key).parentElement.contains(except)) continue
+    id(panel).hidden = true
+    id(key).setAttribute('aria-expanded','false')
+  }
+}
+for (const [key,panel] of popovers) {
+  id(key).onclick = () => {
+    const open = id(panel).hidden
+    closeMenus()
+    id(panel).hidden = !open
+    id(key).setAttribute('aria-expanded',String(open))
+  }
+}
+document.addEventListener('pointerdown',event => closeMenus(event.target))
+document.addEventListener('focusin',event => closeMenus(event.target))
+function fill(range) {
+  const ratio = (Number(range.value)-Number(range.min))/(Number(range.max)-Number(range.min))
+  range.style.setProperty('--fill',ratio*100+'%')
+}
+const volume = id('volume')
+function updateVolume() {
+  const value = Number(volume.value)
+  if (value) lastVolume = value
+  engine.setVolume(value/100)
+  fill(volume)
+  icon(id('volume-button'),value ? 'volume':'muted')
+  icon(id('mute'),value ? 'volume':'muted')
+  label(id('mute'),value ? 'Mute':'Unmute')
+}
+volume.oninput = updateVolume
+id('mute').onclick = () => {
+  volume.value = Number(volume.value) ? 0 : lastVolume
+  updateVolume()
+}
+updateVolume()
+
+function updateSettings() {
+  document.body.classList.toggle('bypass',!settings.on)
+  id('dream').setAttribute('aria-checked',String(settings.on))
+  for (const key of params) {
+    const control = id(key)
+    control.value = settings[key]
+    const value = key === 'speed' ? (settings.speed/100).toFixed(2)+'×' : settings[key]+'%'
+    control.parentElement.querySelector('output').textContent = value
+    control.setAttribute('aria-valuetext',value)
+    fill(control)
+  }
+  const match = presets.find(preset => params.every(key => preset[key] === settings[key]))
+  id('preset-name').textContent = match?.name || 'Custom'
+  icon(id('preset-button'), match?.icon || 'sliders')
+  Array.from(id('preset-list').children).forEach((el,i) => {
+    const current = presets[i] === match
+    el.setAttribute('aria-pressed',String(current))
+    el.lastElementChild.style.visibility = current ? 'visible':'hidden'
+  })
+  engine.update(settings)
+  updateTime()
+}
+for (const preset of presets) {
+  const button = document.createElement('button')
+  button.innerHTML = svg(preset.icon) + preset.name + svg('check')
+  button.onclick = () => {
+    lastPreset = preset
+    settings = {...preset,on:true}
+    updateSettings()
+    closeMenus()
+    id('preset-button').focus({preventScroll:true})
+  }
+  id('preset-list').append(button)
+}
+for (const key of params) {
+  id(key).oninput = () => {
+    settings[key] = Number(id(key).value)
+    settings.on = true
+    updateSettings()
+  }
+}
+id('dream').onclick = () => {
+  settings.on = !settings.on
+  updateSettings()
+  notify(settings.on?'Dream mode on':'Playing at original speed without effects')
+}
+id('reset').onclick = () => {
+  settings = {...lastPreset,on:true}
+  updateSettings()
+  notify('Restored '+lastPreset.name+' settings')
+}
+updateSettings()
+
+let job, downloadURL, snapshot
+const progress = id('export-progress')
+const render = id('render')
+const save = id('save')
+const exportInfo = id('export-info')
+id('export').onclick = () => {
+  if (!active || !engine.buffer) return
+  snapshot = {track:active,buffer:engine.buffer,settings:{...settings}}
+  const length = exportLength(snapshot.buffer,snapshot.settings)
+  $('#export-summary img').src = active.art
+  $('#export-summary strong').textContent = active.title
+  $('#export-summary p').textContent = (settings.on?id('preset-name').textContent:'Original speed')+' · '+time(length/44100)+' · '+(length*4/1e6).toFixed(1)+' MB'
+  exportInfo.textContent = settings.on ?
+    'Save the full song with your current effects as a 16-bit stereo WAV.' :
+    'Dream mode is off. This WAV will play at the original speed without effects.'
+  render.hidden = false
+  save.hidden = progress.hidden = true
+  exportDialog.showModal()
+}
+render.onclick = async () => {
+  const {buffer, settings, track} = snapshot
+  job = new AbortController()
+  const {signal} = job
+  render.hidden = true
+  progress.hidden = false
+  progress.value = 0
+  exportInfo.textContent = 'Preparing audio…'
+  try {
+    const blob = await renderSong(buffer,settings,signal,percent => {
+      if (signal.aborted) return
+      progress.value = Math.max(progress.value, percent)
+      exportInfo.textContent = 'Creating WAV… '+Math.floor(progress.value)+'%'
+    })
+    if (signal.aborted) return
+    downloadURL = URL.createObjectURL(blob)
+    save.href = downloadURL
+    save.download = track.title.replace(/[^\p{L}\p{N} ()_-]/gu,'').slice(0,95)+' - Drift.wav'
+    progress.hidden = true
+    save.hidden = false
+    exportInfo.textContent = 'Your WAV is ready. If the download didn’t start, use the button below.'
+    save.click()
+  } catch (error) {
+    if (signal.aborted) return
+    progress.hidden = true
+    render.hidden = false
+    exportInfo.textContent = error.message.startsWith('For longer') ? error.message : 'Couldn’t export the song. Free up some memory or try a shorter track.'
+  }
+}
+exportDialog.addEventListener('close',() => {
+  job?.abort()
+  job = snapshot = null
+  if (downloadURL) {
+    const old = downloadURL
+    setTimeout(() => URL.revokeObjectURL(old),30000)
+    downloadURL = null
+  }
+  save.removeAttribute('href')
+})
+document.querySelectorAll('dialog').forEach(dialog => {
+  dialog.querySelector('[data-close]').onclick = () => dialog.close()
+  dialog.addEventListener('click',event => {
+    if (event.target !== dialog) return
+    const rect = dialog.getBoundingClientRect()
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
+  })
+})
+document.addEventListener('keydown',event => {
+  if (event.altKey || event.metaKey || event.ctrlKey || $('dialog[open]')) return
+  if (event.key === 'Escape') {
+    for (const [key,panel] of popovers) if (!id(panel).hidden) id(key).focus()
+    closeMenus()
+    return
+  }
+  if (event.code === 'Space' && !event.target.closest('button,a')) {
+    event.preventDefault()
+    if (!event.repeat) togglePlay()
+  }
+  if (event.target.matches('input') || !engine.buffer) return
+  if (['ArrowRight','ArrowLeft'].includes(event.key)) {
+    event.preventDefault()
+    engine.seek(engine.position + (event.key==='ArrowRight'?5:-5) * engine.rate)
+    setPlaybackUI()
+  }
+})
+if ('mediaSession' in navigator) {
+  const actions = {play:() => !engine.playing && togglePlay(),pause:() => engine.playing && togglePlay(),nexttrack:()=>skip(1),previoustrack:()=>skip(-1)}
+  for (const [name,action] of Object.entries(actions)) {
+    try { navigator.mediaSession.setActionHandler(name,action) } catch { /* optional media key */ }
+  }
+}
+loadTrack(queue[0],false)
+
+function clearLibraryQueue(songId) {
+  const matches=track=>track?.cloud && (!songId || track.cloud.id===songId)
+  const reset=matches(active) || matches(pending)
+  if (reset) {
+    ++requestID
+    pending=null
+    engine.pause()
+    if (matches(active)) {
+      engine.load(null)
+      active=null
+      id('cover').src=queue[0].art
+      id('title').textContent=queue[0].title
+      id('artist').textContent=queue[0].artist
+      id('demo').hidden=false
+      document.title='Drift — Dreamy Music Player'
+      if ('mediaSession' in navigator) navigator.mediaSession.metadata=null
+      seeking=false
+    }
+  }
+  for (const track of [...queue]) if (matches(track)) removeTrack(track)
+  if (reset) loadTrack(queue[0],false)
+}
+function enqueue(song) {
+  let track=queue.find(t=>t.cloud?.id===song.id)
+  if (!track) {
+    track={cloud:song,title:song.title,artist:song.artist || 'Library',art:'./media/dusk.webp'}
+    queue.push(track)
+  }
+  return track
+}
+setupLibrary({
+  play:song=>loadTrack(enqueue(song),true),
+  enqueue,remove:clearLibraryQueue,notify,
+  queued:id=>queue.some(t=>t.cloud?.id===id)
+})

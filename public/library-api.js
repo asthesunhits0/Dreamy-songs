@@ -1,0 +1,52 @@
+let partSize
+async function call(op,method='GET',{data,query={},signal,binary=false}={}) {
+  const params=new URLSearchParams({op,...query})
+  const headers={'X-Drift':'1'}
+  let body=data
+  if (data && !(data instanceof Blob)) {
+    body=JSON.stringify(data)
+    headers['Content-Type']='application/json'
+  }
+  const response=await fetch('/api/drift?'+params,{method,headers,body,signal,cache:'no-store',credentials:'same-origin'})
+  if (response.ok && binary) return response.blob()
+  const result=await response.json().catch(()=>null)
+  if (!result || !response.ok) {
+    const error=new Error(result?.error || 'Could not reach your library. Please try again.')
+    error.status=response.status
+    throw error
+  }
+  if (result.partSize) partSize=result.partSize
+  return result
+}
+export const session=()=>call('session')
+export const login=(name,password)=>call('login','POST',{data:{name,password}})
+export const register=(name,password)=>call('register','POST',{data:{name,password}})
+export const logout=()=>call('logout','POST')
+export const listSongs=async()=> (await call('songs')).songs
+export const deleteSong=id=>call('remove','DELETE',{query:{id}})
+
+export async function upload(file,{title,artist},progress,signal) {
+  const {id,partSize}=await call('start','POST',{data:{title,artist,size:file.size},signal})
+  try {
+    for(let start=0;start<file.size;start+=partSize) {
+      await call('part','PUT',{query:{id,part:start/partSize},data:file.slice(start,start+partSize,'application/octet-stream'),signal})
+      progress(Math.min(0.96,(start+partSize)/file.size))
+    }
+    const result=await call('finish','POST',{query:{id},signal})
+    progress(1)
+    return result.song
+  } catch (error) {
+    await call('cancel','DELETE',{query:{id}}).catch(()=>{})
+    throw error
+  }
+}
+export async function songFile(song) {
+  if (!partSize) await session()
+  const pieces=[]
+  for(let part=0;part*partSize<song.size;part++) {
+    pieces.push(await call('audio','GET',{query:{id:song.id,part},binary:true}))
+  }
+  const file=new File(pieces,song.title,{type:song.type})
+  if(file.size!==song.size) throw new Error('Incomplete download.')
+  return file
+}

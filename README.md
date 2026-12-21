@@ -1,2 +1,35 @@
-# Dreamy-songs
-A web-based music player featuring dreamy audio effects, interactive waveforms, and song metadata.
+# Drift · Dreamy Songs
+
+[Open Drift](https://dreamy-songs.vercel.app) to play a demo or choose **Add song** to open music on your device. Adjust speed, reverb, echo and warmth, then export a WAV. The Web Audio player works without signing in. Local songs stay in the browser.
+
+**Library** lets you register with a username and password, sign in from another device, upload songs, play them, queue them and delete them. Only songs explicitly uploaded through Library go to the server.
+
+## Run locally
+
+Use Node.js 24 and npm.
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Open [127.0.0.1:3000](http://127.0.0.1:3000). The development server keeps test users and audio in `.local/drift.sqlite`, which Git ignores. It binds only to loopback. The tests use separate in-memory databases.
+
+## Deploy with Vercel
+
+The linked GitHub project builds from `main`. Vercel serves `public/` and runs `api/drift.js` as a Node.js function. No frontend build step is needed.
+
+1. In the Vercel project, open **Storage** and connect a dedicated **private** Vercel Blob store to **Production**. Leave the default variable names in place.
+2. Redeploy the project after connecting the store. Vercel supplies the server credential through `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` with Vercel OIDC. Keep credentials out of Git and browser code.
+3. Open **Library**, create an account and upload a small audio file. Sign out and back in to check persistence. Use a separate private store if you want to test preview deployments.
+
+Without storage the player still works. The library returns HTTP 503 and does not accept credentials or uploads.
+
+## Library details
+
+- Usernames are case-insensitive. Passwords use salted scrypt hashes. Sessions use HTTP-only cookies, expire after 14 days and are revoked on sign-out. Keep your password safe because there is no password recovery flow.
+- The API checks ownership for every song operation and keeps storage URLs private. Account updates use conditional writes. Uploaded files are checked for audio structure before being added to the library.
+- Each account can store up to 100 tracks or 100 MiB. Each song can be up to 24 MiB. Transfer uses 3 MiB parts. Incomplete uploads expire after an hour and are cleaned up on the next upload for that account.
+- Uploads support MP3, AAC, WAV, M4A, FLAC and Ogg. Playback depends on the browser's audio codecs.
+- Storage, transfer and function usage count against the project's Vercel plan. Monitor quotas in the Vercel dashboard. The per-account limits do not cap total project usage.

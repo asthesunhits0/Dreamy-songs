@@ -1,0 +1,11 @@
+{
+  "name": "dream-songs",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "dev": "node server/local.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {"@vercel/blob": "3.0.0"}
+}

@@ -11,6 +11,7 @@
   <link rel="preload" as="font" type="font/woff2" href="./fonts/newsreader.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="./fonts/dm.woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./library.css">
   <script type="module" src="./player.js"></script>
 </head>
 <body>
@@ -37,11 +38,14 @@
       <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12 5.2 5.2 9.8-10.4"/></symbol>
       <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.5 18.5a5.5 5.5 0 0 1-.42-11A6.7 6.7 0 0 1 19 10a4.33 4.33 0 0 1-1.3 8.5Z"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="M3.5 4v16M8 4v16M12.5 6v14M16 4l5 15"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5.5 6l1 15h11l1-15M10 10v7M14 10v7"/></symbol>
     </defs>
   </svg>
   <header class="topbar">
     <div class="brand"><img src="./media/drift.svg" alt="" width="46" height="36">Drift</div>
     <nav aria-label="Music">
+      <button id="library-button" aria-haspopup="dialog" title="Library and account"><svg><use href="#i-library"/></svg><span>Library</span></button>
       <button id="queue-button" aria-haspopup="dialog"><svg><use href="#i-queue"/></svg><span>Queue</span></button>
       <button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button>
     </nav>
@@ -123,10 +127,50 @@
       </div>
     </section>
   </main>
+  <dialog id="library-dialog" aria-labelledby="library-title">
+    <div class="dialog-top">
+      <h2 id="library-title">Your library</h2>
+      <button data-close aria-label="Close library"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <p id="library-status" role="status" aria-live="polite"></p>
+    <button id="library-retry" hidden>Try again</button>
+    <div id="library-auth" hidden>
+      <p class="library-note">Save songs privately and listen on any device. Files you play with Add song stay on this device.</p>
+      <form id="library-form">
+        <label>Username
+          <input id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Your username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]{3,32}" title="3–32 letters, digits, underscores or hyphens">
+        </label>
+        <label>Password
+          <input id="password" name="password" autocomplete="current-password" type="password" placeholder="Your password" required minlength="10" maxlength="128">
+        </label>
+        <small id="help-signup" hidden>Use 3–32 letters, digits, underscores or hyphens for your username and at least 10 characters for your password.</small>
+        <button class="light-pill" id="auth-confirm" type="submit">Sign in</button>
+      </form>
+      <button id="auth-switch">Create an account</button>
+    </div>
+    <div id="library-home" hidden>
+      <div class="library-identity"><span id="identity-name"></span><button id="library-logout">Sign out</button></div>
+      <div class="library-upload">
+        <button class="light-pill" id="library-upload"><svg><use href="#i-add"/></svg>Upload songs</button>
+        <input id="library-files" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" multiple hidden>
+        <p class="library-note" id="library-usage"></p>
+      </div>
+      <div id="library-progress" hidden>
+        <label id="upload-name" for="upload-meter"></label>
+        <progress value="0" max="1" id="upload-meter"></progress>
+        <button id="cancel-upload">Cancel</button>
+      </div>
+      <div id="library-songs"></div>
+    </div>
+    <div id="library-removal" hidden>
+      <p id="delete-summary"></p>
+      <div class="library-actions"><button id="keep-song">Keep song</button><button id="delete-song">Delete song</button></div>
+    </div>
+  </dialog>
   <dialog id="queue-dialog" aria-labelledby="queue-title">
     <div class="dialog-top"><h2 id="queue-title">Play queue</h2><button data-close aria-label="Close queue"><svg><use href="#i-x"/></svg></button></div>
     <div id="tracks"></div>
-    <div class="dialog-footer"><button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button><p>Audio stays on this device.</p></div>
+    <div class="dialog-footer"><button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button><p>Add song plays files locally. Use Library to upload.</p></div>
   </dialog>
   <dialog id="export-dialog" aria-labelledby="export-title">
     <div class="dialog-top"><h2 id="export-title">Export song</h2><button data-close aria-label="Close export"><svg><use href="#i-x"/></svg></button></div>

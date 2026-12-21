@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createHandler } from '../server/app.js'
+import { openStore } from '../server/local-store.js'
+import { Conflict } from '../server/store.js'
+
+const demo = readFileSync(new URL('../public/media/weightless.mp3',import.meta.url))
+const user = {name:'Sky_1',password:'a test passphrase'}
+const origin = 'https://drift.test'
+function client(handle) {
+  let cookie=''
+  const call = async (op,data,query={},method=data?'POST':'GET',custom={}) => {
+    const params=new URLSearchParams({op,...query})
+    const response=await handle(new Request(origin+'/api/drift?'+params,{
+      method, headers:{'x-drift':'1',cookie,origin,'content-type':'application/json',...custom},
+      body:data ? Buffer.isBuffer(data) ? data : JSON.stringify(data) : null
+    }))
+    const auth=response.headers.get('set-cookie')
+    if(auth) cookie=auth.split(';')[0]
+    assert.match(response.headers.get('cache-control'),/no-store/)
+    const body=response.headers.get('content-type').includes('json') ?
+      await response.json() : Buffer.from(await response.arrayBuffer())
+    return {body,status:response.status,auth,cookie}
+  }
+  return call
+}
+test('Private accounts, integrity of multi-part playback, quota and revocation',async t=>{
+  const store=openStore(':memory:')
+  t.after(()=>store.close())
+  const handle=createHandler(store)
+  const a=client(handle), b=client(handle)
+  assert.equal((await a('songs')).status,401)
+  assert.equal((await a('register',user,{},'POST',{origin:'https://other.test'})).status,403)
+  assert.equal((await a('register',{...user,password:'1234'})).status,400)
+  const signup=await a('register',user)
+  assert.equal(signup.status,201)
+  assert.match(signup.auth,/HttpOnly; SameSite=Lax;.*Secure/)
+  assert.deepEqual(signup.body.user,{name:user.name})
+  assert.equal((await b('register',{...user,name:user.name.toLowerCase()})).status,409)
+  assert.equal((await b('login',{...user,password:'wrong password'})).status,401)
+  assert.equal((await b('register',{...user,name:'Sky2'})).status,201)
+  assert.equal((await a('start',{title:'test',size:signup.body.maxSongBytes+1})).status,413)
+  const bytes=Buffer.concat([demo,demo])
+  const start=await a('start',{title:'أغنية',size:bytes.length,artist:'Drift'})
+  assert.equal(start.status,201)
+  const {id,partSize}=start.body
+  assert.ok(bytes.length>partSize)
+  assert.equal((await a('finish',null,{id},'POST')).status,409)
+  assert.equal((await b('part',bytes.subarray(0,partSize),{id,part:0},'PUT')).status,404)
+  assert.equal((await a('part',bytes.subarray(0,5),{id,part:0},'PUT')).status,400)
+  for(let offset=0;offset<bytes.length;offset+=partSize) {
+    assert.equal((await a('part',bytes.subarray(offset,offset+partSize),{id,part:offset/partSize},'PUT')).status,201)
+  }
+  const finish=await a('finish',null,{id},'POST')
+  assert.equal(finish.status,201)
+  assert.equal(finish.body.song.type,'audio/mpeg')
+  assert.equal(finish.body.song.title,'أغنية')
+  assert.equal((await b('audio',null,{id,part:0})).status,404)
+  assert.equal((await b('remove',null,{id},'DELETE')).status,404)
+  assert.deepEqual((await b('songs')).body.songs,[])
+  const oldCookie=signup.cookie
+  await a('logout',null,{},'POST')
+  assert.equal((await a('songs',null,{},'GET',{cookie:oldCookie})).status,401)
+  assert.equal((await a('login',user)).status,200)
+  assert.equal((await a('songs')).body.songs.length,1)
+  const parts=[]
+  for(let part=0;part*partSize<bytes.length;part++)parts.push((await a('audio',null,{id,part})).body)
+  assert.deepEqual(Buffer.concat(parts),bytes)
+  assert.equal((await a('remove',null,{id},'DELETE')).status,200)
+  assert.equal((await a('audio',null,{id,part:0})).status,404)
+  assert.deepEqual((await a('songs')).body.songs,[])
+})
+test('Invalid and canceled uploads never become playable',async t=>{
+  const store=openStore(':memory:')
+  t.after(()=>store.close())
+  const call=client(createHandler(store))
+  await call('register',user)
+  const {id}=(await call('start',{title:'fake.mp3',size:100})).body
+  await call('part',Buffer.alloc(100),{id,part:0},'PUT')
+  assert.equal((await call('finish',null,{id},'POST')).status,415)
+  const retry=(await call('start',{title:'cancel',size:100})).body
+  assert.equal((await call('cancel',null,{id:retry.id},'DELETE')).status,200)
+  assert.deepEqual((await call('songs')).body.songs,[])
+})
+test('Concurrent writes reject stale versions and overwrites',async t=>{
+  const store=openStore(':memory:')
+  t.after(()=>store.close())
+  const current=await store.write('example',Buffer.from('a'))
+  await assert.rejects(store.write('example',Buffer.from('b')),Conflict)
+  await store.write('example',Buffer.from('b'),current)
+  await assert.rejects(store.write('example',Buffer.from('c'),current),Conflict)
+})
+test('Unconfigured deployments return a clear error without accepting credentials',async()=>{
+  const request=client(createHandler(null))
+  assert.equal((await request('register',user)).status,503)
+})
