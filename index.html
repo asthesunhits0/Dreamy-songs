@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Drift — Dreamy Music Player</title>
+  <meta name="description" content="Turn a song on your device into a dreamy mix. Slow it down, add reverb, echo and warmth, and download the result in your browser.">
+  <meta name="theme-color" content="#1b1c53">
+  <link rel="icon" type="image/svg+xml" href="./media/drift.svg">
+  <link rel="preload" as="image" href="./media/dusk.webp">
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/newsreader.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/dm.woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./player.js"></script>
+</head>
+<body>
+  <div id="sky" aria-hidden="true"></div>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 5.5h12M3 11.5h9M3 17.5h5M17.5 17V9l4-1.2"/><ellipse cx="14.8" cy="17.6" rx="2.7" ry="2.15"/></symbol>
+      <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M4 15.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3.5"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M4 5a1.45 1.45 0 0 1 2.9 0v6.15a2 2 0 0 1 .73-.8l10.32-6.3A1.66 1.66 0 0 1 20.5 5.5v13a1.66 1.66 0 0 1-2.55 1.45l-10.32-6.3a2 2 0 0 1-.73-.8V19A1.45 1.45 0 0 1 4 19Z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6.1 4.15a1.9 1.9 0 0 1 2.88-1.63l12 7.85a1.95 1.95 0 0 1 0 3.26l-12 7.85a1.9 1.9 0 0 1-2.88-1.63Z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="5" y="3.25" width="5" height="17.5" rx="1.5"/><rect x="14" y="3.25" width="5" height="17.5" rx="1.5"/></g></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M3 10V8a3 3 0 0 1 3-3h14m-3-3 3 3-3 3M21 14v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4.5v-15L7 9ZM15.8 8.7a5 5 0 0 1 0 6.6m2.9-9.65a9 9 0 0 1 0 12.7"/></symbol>
+      <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4.5v-15L7 9ZM16 9.7l5 5m0-5-5 5"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 14.3A9.2 9.2 0 0 1 9.7 3.1a9.05 9.05 0 1 0 11.2 11.2Z"/><circle cx="16.6" cy="4" r="1.05" fill="currentColor" stroke="none"/><circle cx="20.6" cy="8" r=".85" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h10m4 0h4"/><circle cx="8" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.3 5.5-5.3"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3.6 10a8.35 8.35 0 1 1 1.1 6.9M3.5 4.7v5.45H9"/></symbol>
+      <symbol id="i-speed" viewBox="0 0 24 24"><path d="M3.55 18.5a9.6 9.6 0 1 1 16.9 0H3.55ZM12 14.4l4.5-5.7"/><circle cx="12" cy="14.4" r="1.05"/></symbol>
+      <symbol id="i-reverb" viewBox="0 0 24 24"><path d="M2.5 10v4M7.2 6v12M12 3.5v17M16.8 7.5v9M21.5 10.5v3"/></symbol>
+      <symbol id="i-echo" viewBox="0 0 24 24"><path d="M4.4 4.8a11 11 0 0 1 0 14.4m5-12.5a8.3 8.3 0 0 1 0 10.6m4.9-8.8a5.4 5.4 0 0 1 0 7m4.9-5a2.35 2.35 0 0 1 0 3"/></symbol>
+      <symbol id="i-warmth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.35"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12 5.2 5.2 9.8-10.4"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.5 18.5a5.5 5.5 0 0 1-.42-11A6.7 6.7 0 0 1 19 10a4.33 4.33 0 0 1-1.3 8.5Z"/></symbol>
+    </defs>
+  </svg>
+  <header class="topbar">
+    <div class="brand"><img src="./media/drift.svg" alt="" width="46" height="36">Drift</div>
+    <nav aria-label="Music">
+      <button id="queue-button" aria-haspopup="dialog"><svg><use href="#i-queue"/></svg><span>Queue</span></button>
+      <button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button>
+    </nav>
+  </header>
+  <input type="file" hidden multiple id="files" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff,.webm">
+  <main>
+    <section class="player" aria-label="Music player">
+      <div class="art" aria-hidden="true">
+        <div class="vinyl"><div class="grooves"></div><div class="record-label"></div></div>
+        <div class="sleeve"><img id="cover" draggable="false" src="./media/weightless.webp" alt=""></div>
+      </div>
+      <div class="details">
+        <div class="song-line">
+          <div class="song-info" aria-live="polite">
+            <h1 id="title">Weightless</h1>
+            <div class="subtitle"><span id="artist">Drift</span><span id="demo">Demo track</span></div>
+          </div>
+          <button id="export" aria-label="Export song" aria-haspopup="dialog" title="Export song"><svg><use href="#i-export"/></svg><span>Export</span></button>
+        </div>
+        <div class="timeline">
+          <div class="scrubber">
+            <canvas id="wave" aria-hidden="true"></canvas>
+            <input aria-label="Seek through song" id="seek" type="range" value="0" min="0" max="1000" step="any">
+          </div>
+          <div class="time"><span id="elapsed">0:00</span><span id="duration">2:00</span></div>
+        </div>
+        <div class="controls">
+          <button id="repeat" aria-label="Repeat song" aria-pressed="false" title="Repeat song"><svg><use href="#i-repeat"/></svg></button>
+          <div class="transport">
+            <button id="previous" title="Previous song" aria-label="Previous song"><svg><use href="#i-back"/></svg></button>
+            <button id="play" aria-label="Play" title="Play"><svg><use href="#i-play"/></svg></button>
+            <button id="next" title="Next song" aria-label="Next song"><svg><use href="#i-back"/></svg></button>
+          </div>
+          <div class="volume-box">
+            <button id="volume-button" aria-label="Volume" title="Volume" aria-controls="volume-panel" aria-expanded="false"><svg><use href="#i-volume"/></svg></button>
+            <div id="volume-panel" class="popover" hidden>
+              <button id="mute" aria-label="Mute" title="Mute"><svg><use href="#i-volume"/></svg></button>
+              <input type="range" min="0" max="100" value="85" id="volume" aria-label="Volume level">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mixer" aria-label="Dream settings">
+      <div class="mixer-top">
+        <div class="mode">
+          <svg aria-hidden="true"><use href="#i-moon"/></svg>
+          <label for="dream">Dream mode</label>
+          <button id="dream" role="switch" aria-checked="true" aria-label="Dream mode"><span></span></button>
+        </div>
+        <div class="tools">
+          <div class="presets">
+            <button id="preset-button" aria-haspopup="true" aria-expanded="false" aria-controls="preset-list" title="Choose a preset">
+              <svg><use href="#i-cloud"/></svg><span id="preset-name">Daydream</span><svg class="chev"><use href="#i-down"/></svg>
+            </button>
+            <div id="preset-list" class="popover" hidden></div>
+          </div>
+          <button id="reset" aria-label="Reset effects" title="Reset effects"><svg><use href="#i-reset"/></svg></button>
+        </div>
+      </div>
+      <div class="parameters">
+        <div class="parameter">
+          <div><svg><use href="#i-speed"/></svg><label for="speed">Speed</label><output for="speed">0.88×</output></div>
+          <input type="range" min="50" max="150" value="88" id="speed">
+        </div>
+        <div class="parameter">
+          <div><svg><use href="#i-reverb"/></svg><label for="reverb">Reverb</label><output for="reverb">45%</output></div>
+          <input type="range" min="0" max="100" value="45" id="reverb">
+        </div>
+        <div class="parameter">
+          <div><svg><use href="#i-echo"/></svg><label for="echo">Echo</label><output for="echo">20%</output></div>
+          <input type="range" min="0" max="100" value="20" id="echo">
+        </div>
+        <div class="parameter">
+          <div><svg><use href="#i-warmth"/></svg><label for="warmth">Warmth</label><output for="warmth">35%</output></div>
+          <input type="range" min="0" max="100" value="35" id="warmth">
+        </div>
+      </div>
+    </section>
+  </main>
+  <dialog id="queue-dialog" aria-labelledby="queue-title">
+    <div class="dialog-top"><h2 id="queue-title">Play queue</h2><button data-close aria-label="Close queue"><svg><use href="#i-x"/></svg></button></div>
+    <div id="tracks"></div>
+    <div class="dialog-footer"><button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button><p>Audio stays on this device.</p></div>
+  </dialog>
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <div class="dialog-top"><h2 id="export-title">Export song</h2><button data-close aria-label="Close export"><svg><use href="#i-x"/></svg></button></div>
+    <div id="export-summary"><img width="64" height="64" alt=""><div><strong></strong><p></p></div></div>
+    <p id="export-info"></p>
+    <progress id="export-progress" max="100" value="0" hidden></progress>
+    <button class="light-pill" id="render"><svg><use href="#i-export"/></svg><span>Download WAV</span></button>
+    <a class="light-pill" id="save" hidden>Save WAV</a>
+  </dialog>
+  <div class="drop" hidden><div><svg><use href="#i-queue"/></svg>Drop songs to play</div></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
