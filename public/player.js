@@ -419,58 +419,95 @@ const progress = id('export-progress')
 const render = id('render')
 const save = id('save')
 const exportInfo = id('export-info')
-id('export').onclick = () => {
-  if (!active || !engine.buffer) return
-  snapshot = {track:active,buffer:engine.buffer,settings:{...settings}}
-  const length = exportLength(snapshot.buffer,snapshot.settings)
-  $('#export-summary img').src = active.art
-  $('#export-summary strong').textContent = active.title
-  $('#export-summary p').textContent = (settings.on?id('preset-name').textContent:'Original speed')+' · '+time(length/44100)+' · '+(length*4/1e6).toFixed(1)+' MB'
-  exportInfo.textContent = settings.on ?
-    'Save the full song with your current effects as a 16-bit stereo WAV.' :
-    'Dream mode is off. This WAV will play at the original speed without effects.'
-  render.hidden = false
-  save.hidden = progress.hidden = true
-  exportDialog.showModal()
+const formats = id('formats')
+const selectedFormat = () => formats.querySelector('input:checked').value
+function exportSize(bytes) {
+  return bytes < 100000 ? Math.ceil(bytes/1000)+' KB' : (bytes/1e6).toFixed(1)+' MB'
 }
-render.onclick = async () => {
-  const {buffer, settings, track} = snapshot
-  job = new AbortController()
-  const {signal} = job
-  render.hidden = true
-  progress.hidden = false
-  progress.value = 0
-  exportInfo.textContent = 'Preparing audio…'
-  try {
-    const blob = await renderSong(buffer,settings,signal,percent => {
-      if (signal.aborted) return
-      progress.value = Math.max(progress.value, percent)
-      exportInfo.textContent = 'Creating WAV… '+Math.floor(progress.value)+'%'
-    })
-    if (signal.aborted) return
-    downloadURL = URL.createObjectURL(blob)
-    save.href = downloadURL
-    save.download = track.title.replace(/[^\p{L}\p{N} ()_-]/gu,'').slice(0,95)+' - Drift.wav'
-    progress.hidden = true
-    save.hidden = false
-    exportInfo.textContent = 'Your WAV is ready. If the download didn’t start, use the button below.'
-    save.click()
-  } catch (error) {
-    if (signal.aborted) return
-    progress.hidden = true
-    render.hidden = false
-    exportInfo.textContent = error.message.startsWith('For longer') ? error.message : 'Couldn’t export the song. Free up some memory or try a shorter track.'
-  }
-}
-exportDialog.addEventListener('close',() => {
-  job?.abort()
-  job = snapshot = null
+function releaseDownload() {
   if (downloadURL) {
     const old = downloadURL
     setTimeout(() => URL.revokeObjectURL(old),30000)
     downloadURL = null
   }
   save.removeAttribute('href')
+}
+function presentFormat() {
+  const format = selectedFormat()
+  const {length,mode,settings} = snapshot
+  const seconds = length/44100
+  const bytes = {mp3:seconds*40000, m4a:seconds*32000, wav:length*4+44}[format]
+  const size = bytes ? ' · ≈ '+exportSize(bytes) : ''
+  $('#export-summary p').textContent = mode+' · '+time(seconds)+size
+  exportInfo.textContent = settings.on
+    ? 'Includes your current dream effects. Audio stays on this device.'
+    : 'Dream mode is off. Exports at original speed without effects.'
+  render.querySelector('span').textContent = 'Download '+format.toUpperCase()
+  render.hidden = false
+  save.hidden = progress.hidden = true
+  releaseDownload()
+}
+formats.onchange = presentFormat
+id('export').onclick = () => {
+  if (!active || !engine.buffer) return
+  snapshot = {
+    track:active, buffer:engine.buffer, settings:{...settings},
+    length:exportLength(engine.buffer,settings),
+    mode:settings.on ? id('preset-name').textContent : 'Original speed'
+  }
+  $('#export-summary img').src = active.art
+  $('#export-summary strong').textContent = active.title
+  presentFormat()
+  exportDialog.showModal()
+}
+render.onclick = async () => {
+  if (job || !snapshot) return
+  const {buffer, settings, track} = snapshot
+  const format = selectedFormat()
+  const name = format.toUpperCase()
+  job = new AbortController()
+  const {signal} = job
+  formats.disabled = true
+  render.hidden = true
+  progress.hidden = false
+  progress.value = 0
+  exportInfo.textContent = 'Preparing '+name+'…'
+  try {
+    const blob = await renderSong(buffer,settings,signal,percent => {
+      if (signal.aborted) return
+      const value = Math.floor(percent)
+      if (value <= progress.value) return
+      progress.value = value
+      exportInfo.textContent = 'Creating '+name+'… '+value+'%'
+    },format)
+    if (signal.aborted) return
+    downloadURL = URL.createObjectURL(blob)
+    save.href = downloadURL
+    const base = track.title.replace(/[^\p{L}\p{N} ()_-]/gu,'').trim().slice(0,95) || 'Song'
+    save.download = base+' - Drift.'+format
+    save.textContent = 'Save '+name
+    progress.hidden = true
+    save.hidden = false
+    exportInfo.textContent = name+' ready · '+exportSize(blob.size)+'. If the download didn’t start, use the button below.'
+    save.click()
+  } catch (error) {
+    if (signal.aborted) return
+    progress.hidden = true
+    render.hidden = false
+    exportInfo.textContent = /^(For longer|Couldn’t load)/.test(error.message) ? error.message :
+      'Couldn’t create '+name+'. Try a shorter song or another format.'
+  } finally {
+    if (!signal.aborted) {
+      formats.disabled = false
+      job = null
+    }
+  }
+}
+exportDialog.addEventListener('close',() => {
+  job?.abort()
+  job = snapshot = null
+  formats.disabled = false
+  releaseDownload()
 })
 document.querySelectorAll('dialog').forEach(dialog => {
   dialog.querySelector('[data-close]').onclick = () => dialog.close()

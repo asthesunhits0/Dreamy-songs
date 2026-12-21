@@ -7,12 +7,19 @@
   },
   "scripts": {
     "dev": "node server/local.js",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "build": "node tools/build-encoders.mjs",
+    "predev": "npm run build"
   },
   "dependencies": {
-    "@neondatabase/serverless": "1.2.2"
+    "@mediabunny/aac-encoder": "1.66.8",
+    "@mediabunny/flac-encoder": "1.66.8",
+    "@mediabunny/mp3-encoder": "1.66.8",
+    "@neondatabase/serverless": "1.2.2",
+    "mediabunny": "1.66.8"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.3"
+    "@electric-sql/pglite": "0.6.3",
+    "esbuild": "0.28.2"
   }
 }

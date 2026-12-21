@@ -183,10 +183,17 @@
   <dialog id="export-dialog" aria-labelledby="export-title">
     <div class="dialog-top"><h2 id="export-title">Export song</h2><button data-close aria-label="Close export"><svg><use href="#i-x"/></svg></button></div>
     <div id="export-summary"><img width="64" height="64" alt=""><div><strong></strong><p></p></div></div>
-    <p id="export-info"></p>
-    <progress id="export-progress" max="100" value="0" hidden></progress>
-    <button class="light-pill" id="render"><svg><use href="#i-export"/></svg><span>Download WAV</span></button>
-    <a class="light-pill" id="save" hidden>Save WAV</a>
+    <fieldset id="formats">
+      <legend>File format</legend>
+      <label><input type="radio" name="format" value="mp3" checked><span>MP3<small>320 kbps</small></span></label>
+      <label><input type="radio" name="format" value="m4a"><span>M4A<small>AAC · 256 kbps</small></span></label>
+      <label><input type="radio" name="format" value="flac"><span>FLAC<small>Lossless · 16-bit</small></span></label>
+      <label><input type="radio" name="format" value="wav"><span>WAV<small>PCM · 16-bit</small></span></label>
+    </fieldset>
+    <p id="export-info" role="status"></p>
+    <progress id="export-progress" aria-label="Export progress" max="100" value="0" hidden></progress>
+    <button class="light-pill" id="render"><svg><use href="#i-export"/></svg><span>Download MP3</span></button>
+    <a class="light-pill" id="save" hidden>Save MP3</a>
   </dialog>
   <div class="drop" hidden><div><svg><use href="#i-queue"/></svg>Drop songs to play</div></div>
   <div id="toast" role="status" aria-live="polite" hidden></div>

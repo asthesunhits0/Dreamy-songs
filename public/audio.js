@@ -194,9 +194,21 @@ export function exportLength(buffer, settings) {
   return Math.ceil(RATE * (buffer.duration / speed(settings) + tail + .01))
 }
 
-export async function renderSong(buffer, settings, signal, progress) {
+export async function renderSong(buffer, settings, signal, progress, format='wav') {
   const length = exportLength(buffer, settings)
   if (length > RATE * 60 * 30) throw new Error('For longer songs, choose a faster speed or a shorter track.')
+  let encode = encodeWav
+  if (format !== 'wav') {
+    try {
+      const encoders = await import('./encoders/encode.js')
+      if (signal.aborted) return
+      encode = await encoders.loadEncoder(format)
+    } catch {
+      throw new Error('Couldn’t load the encoder. Check your connection or choose WAV.')
+    }
+  }
+  if (signal.aborted) return
+  const renderShare = format === 'wav' ? 90 : 50
   const ctx = new Offline(2, length, RATE)
   const mix = createMix(ctx, settings, ctx.destination)
   const source = ctx.createBufferSource()
@@ -204,7 +216,7 @@ export async function renderSong(buffer, settings, signal, progress) {
   source.playbackRate.value = speed(settings)
   source.connect(mix.input)
   source.start()
-  const timer = setInterval(() => progress(Math.min(89, ctx.currentTime * RATE / length * 90)), 100)
+  const timer = setInterval(() => progress(Math.min(1, ctx.currentTime * RATE / length) * renderShare), 100)
   const abort = () => {
     source.disconnect()
     mix.dispose()
@@ -213,8 +225,13 @@ export async function renderSong(buffer, settings, signal, progress) {
   try {
     const result = await ctx.startRendering()
     if (signal.aborted) return
-    progress(90)
-    return await encodeWav(result, signal, progress)
+    clearInterval(timer)
+    progress(renderShare)
+    const blob = await encode(stereoPcm(result), signal, fraction =>
+      progress(renderShare + (99-renderShare)*fraction))
+    if (signal.aborted) return
+    progress(100)
+    return blob
   } finally {
     signal.removeEventListener('abort', abort)
     clearInterval(timer)
@@ -222,11 +239,30 @@ export async function renderSong(buffer, settings, signal, progress) {
   }
 }
 
-// Interleave 16-bit stereo in small blocks, yielding regularly for slower devices.
-export async function encodeWav(buffer, signal, progress) {
-  const length = buffer.length
+// Share the same peak protection and stereo samples across all four formats.
+// Produce small interleaved chunks so we never need a second full PCM buffer.
+function stereoPcm(buffer) {
+  const {length,sampleRate} = buffer
   const left = buffer.getChannelData(0)
   const right = buffer.getChannelData(1)
+  let peak = 1
+  for (let i=0; i<length; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]))
+  const scale = 32766 / peak
+  function* blocks(size) {
+    for (let start=0; start<length; start+=size) {
+      const count = Math.min(size, length-start)
+      const data = new Int16Array(count*2)
+      for (let i=0; i<count; i++) {
+        data[i*2] = Math.round(left[start+i]*scale)
+        data[i*2+1] = Math.round(right[start+i]*scale)
+      }
+      yield data
+    }
+  }
+  return {length,sampleRate,blocks}
+}
+
+async function encodeWav({length,sampleRate,blocks}, signal, progress) {
   const header = new DataView(new ArrayBuffer(44))
   function str(at, text) {
     for (const char of text) header.setUint8(at++, char.charCodeAt(0))
@@ -237,26 +273,19 @@ export async function encodeWav(buffer, signal, progress) {
   header.setUint32(16,16,true)
   header.setUint16(20,1,true)
   header.setUint16(22,2,true)
-  header.setUint32(24,buffer.sampleRate,true)
-  header.setUint32(28,4 * buffer.sampleRate,true)
+  header.setUint32(24,sampleRate,true)
+  header.setUint32(28,4 * sampleRate,true)
   header.setUint16(32,4,true)
   header.setUint16(34,16,true)
   str(36,'data')
   header.setUint32(40,4 * length,true)
   const chunks = [header]
-  let peak = 1
-  for (let i=0; i<length; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]))
-  const scale = 32766 / peak
-  for (let start=0; start<length; start+=524288) {
+  let frames = 0
+  for (const data of blocks(262144)) {
     if (signal.aborted) return
-    const count = Math.min(524288, length-start)
-    const bytes = new DataView(new ArrayBuffer(count*4))
-    for (let i=0; i<count; i++) {
-      bytes.setInt16(i*4, Math.round(left[start+i]*scale), true)
-      bytes.setInt16(i*4+2, Math.round(right[start+i]*scale), true)
-    }
-    chunks.push(bytes)
-    progress(90 + (start+count)/length * 10)
+    chunks.push(data)
+    frames += data.length/2
+    progress(frames/length)
     await new Promise(resolve => setTimeout(resolve, 0))
   }
   return new Blob(chunks,{type:'audio/wav'})
