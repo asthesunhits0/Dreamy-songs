@@ -1,7 +1,7 @@
 import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
 import {detectAudio} from './audio-type.js'
-import {Conflict} from './store.js'
+import {Conflict, StorageFull} from './store.js'
 
 const derive = promisify(scrypt)
 const hash = value => createHash('sha256').update(value).digest('hex')
@@ -205,6 +205,7 @@ export function createHandler(store,{local=false}={}) {
       return json({song:track},201)
     } catch (err) {
       if (err instanceof HttpError) return json({error:err.message},err.status)
+      if (err instanceof StorageFull) return json({error:'Shared storage is full. You can still play songs locally.'},507)
       if (err instanceof Conflict) return json({error:'The library changed in another tab. Please retry.'},409)
       console.error('Library storage error',err.name)
       return json({error:'Library temporarily unavailable. Please try again.'},503)

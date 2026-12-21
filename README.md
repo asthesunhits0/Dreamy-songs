@@ -14,22 +14,22 @@ npm test
 npm run dev
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000). The development server keeps test users and audio in `.local/drift.sqlite`, which Git ignores. It binds only to loopback. The tests use separate in-memory databases.
+Open [127.0.0.1:3000](http://127.0.0.1:3000). The development server keeps test users and audio in `.local/drift.sqlite`, which Git ignores. It binds only to loopback. Tests run against isolated SQLite and PostgreSQL (PGlite) databases without any cloud credentials.
 
 ## Deploy with Vercel
 
 The linked GitHub project builds from `main`. Vercel serves `public/` and runs `api/drift.js` as a Node.js function. No frontend build step is needed.
 
-1. In the Vercel project, open **Storage** and connect a dedicated **private** Vercel Blob store to **Production**. Leave the default variable names in place.
-2. Redeploy the project after connecting the store. Vercel supplies the server credential through `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` with Vercel OIDC. Keep credentials out of Git and browser code.
-3. Open **Library**, create an account and upload a small audio file. Sign out and back in to check persistence. Use a separate private store if you want to test preview deployments.
+1. In the Vercel project, open **Storage** and connect a dedicated Neon Postgres database to **Production**. Keep the default variable names. Give preview deployments a separate test database if needed.
+2. Redeploy after connecting Neon. The function uses the server-only `DATABASE_URL` or `POSTGRES_URL` variable. Keep connection strings out of Git and browser code.
+3. Open **Library**, create an account and upload a small audio file. Sign out and back in to verify persistence. The first database operation creates `drift_accounts` for account and library data and `drift_audio_parts` for private audio in PostgreSQL's `bytea` format.
 
 Without storage the player still works. The library returns HTTP 503 and does not accept credentials or uploads.
 
 ## Library details
 
 - Usernames are case-insensitive. Passwords use salted scrypt hashes. Sessions use HTTP-only cookies, expire after 14 days and are revoked on sign-out. Keep your password safe because there is no password recovery flow.
-- The API checks ownership for every song operation and keeps storage URLs private. Account updates use conditional writes. Uploaded files are checked for audio structure before being added to the library.
-- Each account can store up to 100 tracks or 100 MiB. Each song can be up to 24 MiB. Transfer uses 3 MiB parts. Incomplete uploads expire after an hour and are cleaned up on the next upload for that account.
+- The API checks ownership for every song operation and only serves audio to its owner. Account updates use conditional writes. Uploaded files are checked for audio structure before being added to the library.
+- Each account can store up to 100 tracks or 100 MiB. Each song can be up to 24 MiB. Transfer uses 3 MiB parts. Incomplete uploads expire after an hour and their audio is reclaimed when a new upload starts.
 - Uploads support MP3, AAC, WAV, M4A, FLAC and Ogg. Playback depends on the browser's audio codecs.
-- Storage, transfer and function usage count against the project's Vercel plan. Monitor quotas in the Vercel dashboard. The per-account limits do not cap total project usage.
+- The app sets aside up to 350 MiB for audio across all users. Account records, indexes and other database overhead use additional space. Monitor storage, compute and transfer quotas on Neon and Vercel. Local playback still works when uploads reach the shared limit.

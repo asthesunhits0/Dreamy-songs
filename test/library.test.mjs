@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHandler } from '../server/app.js'
 import { openStore } from '../server/local-store.js'
-import { Conflict } from '../server/store.js'
+import { PGlite } from '@electric-sql/pglite'
+import { postgresStore } from '../server/postgres.js'
+import { Conflict, StorageFull } from '../server/store.js'
 
 const demo = readFileSync(new URL('../public/media/weightless.mp3',import.meta.url))
 const user = {name:'Sky_1',password:'a test passphrase'}
@@ -25,9 +27,24 @@ function client(handle) {
   }
   return call
 }
-test('Private accounts, integrity of multi-part playback, quota and revocation',async t=>{
-  const store=openStore(':memory:')
-  t.after(()=>store.close())
+async function postgres(t, budget) {
+  const db=new PGlite()
+  t.after(()=>db.close())
+  const store=postgresStore(
+    async (text,params)=>(await db.query(text,params)).rows,
+    steps=>db.transaction(async tx=>{
+      const results=[]
+      for (const [text,params] of steps) results.push((await tx.query(text,params)).rows)
+      return results
+    }),budget
+  )
+  return {store,db}
+}
+
+for (const engine of ['SQLite','Postgres']) {
+test(engine+' private accounts, integrity of multi-part playback, quota and revocation',async t=>{
+  const store=engine==='Postgres' ? (await postgres(t)).store : openStore(':memory:')
+  if (store.close) t.after(()=>store.close())
   const handle=createHandler(store)
   const a=client(handle), b=client(handle)
   assert.equal((await a('songs')).status,401)
@@ -71,6 +88,27 @@ test('Private accounts, integrity of multi-part playback, quota and revocation',
   assert.equal((await a('audio',null,{id,part:0})).status,404)
   assert.deepEqual((await a('songs')).body.songs,[])
 })
+}
+
+test('Postgres enforces quotas, ownership of pending parts, and cleanup',async t=>{
+  const {store,db}=await postgres(t,10)
+  const uid='a'.repeat(64)
+  const key='drift/v1/accounts/'+uid
+  const song='dfdf5f4d-046e-47ae-850a-f8d101006ec2'
+  const part='drift/v1/audio/'+uid+'/'+song+'/'
+  const profile=Buffer.from(JSON.stringify({pending:[{id:song,expires:Date.now()+60000}]}))
+  const version=await store.write(key,profile)
+  await assert.rejects(store.write(key,profile),Conflict)
+  await store.write(part+0,Buffer.alloc(8))
+  await assert.rejects(store.write(part+0,Buffer.alloc(1)),Conflict)
+  await assert.rejects(store.write(part+1,Buffer.alloc(3)),StorageFull)
+  await store.write(key,Buffer.from('{"pending":[]}'),version)
+  await assert.rejects(store.write(key,profile,version),Conflict)
+  await store.remove([part+0,part+1])
+  await assert.rejects(store.write(part+1,Buffer.alloc(1)),Conflict)
+  assert.deepEqual((await db.query('SELECT * FROM drift_audio_parts')).rows,[])
+})
+
 test('Invalid and canceled uploads never become playable',async t=>{
   const store=openStore(':memory:')
   t.after(()=>store.close())
