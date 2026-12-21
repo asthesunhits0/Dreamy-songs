@@ -1,6 +1,6 @@
-# Drift · Dreamy Songs
+# Drift
 
-[Open Drift](https://dreamy-songs.vercel.app) to play a demo or choose **Add song** to open music on your device. Adjust speed, reverb, echo and warmth, then export a WAV. The Web Audio player works without signing in. Local songs stay in the browser.
+[Open Drift](https://drifttunes.vercel.app) to play a demo or choose **Add song** to open music on your device. Adjust speed, reverb, echo and warmth, then export a WAV. The Web Audio player works without signing in. Local songs stay in the browser.
 
 **Library** lets you register with a username and password, sign in from another device, upload songs, play them, queue them and delete them. Only songs explicitly uploaded through Library go to the server.
 
@@ -33,7 +33,7 @@ In Vercel, check that **Storage** shows Neon as **Available** for **Production**
 Run this check without cookies or a password.
 
 ```sh
-curl -fsS -H 'X-Drift: 1' 'https://dreamy-songs.vercel.app/api/drift?op=session'
+curl -fsS -H 'X-Drift: 1' 'https://drifttunes.vercel.app/api/drift?op=session'
 ```
 
 An anonymous response with `user: null` confirms the function can see the configuration. To check database reads and writes, use the sign-out and playback test above. If the function reports that storage is disconnected, check the production variable names and deploy the latest `main` revision again. Never paste a connection string into an issue or a client-side file.

@@ -193,7 +193,6 @@ function updateInfo() {
   id('artist').textContent = active.artist
   id('demo').hidden = !!(active.file || active.cloud)
   id('cover').src = active.art
-  document.title = active.title+' — Drift'
   if ('mediaSession' in navigator && window.MediaMetadata) {
     navigator.mediaSession.metadata = new MediaMetadata({title:active.title,artist:active.artist,artwork:[{src:active.art}]})
   }
@@ -521,7 +520,6 @@ function clearLibraryQueue(songId) {
       id('title').textContent=queue[0].title
       id('artist').textContent=queue[0].artist
       id('demo').hidden=false
-      document.title='Drift — Dreamy Music Player'
       if ('mediaSession' in navigator) navigator.mediaSession.metadata=null
       seeking=false
     }
