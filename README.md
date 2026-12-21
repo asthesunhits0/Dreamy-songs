@@ -26,6 +26,18 @@ The linked GitHub project builds from `main`. Vercel serves `public/` and runs `
 
 Without storage the player still works. The library returns HTTP 503 and does not accept credentials or uploads.
 
+### Check the production connection
+
+In Vercel, check that **Storage** shows Neon as **Available** for **Production** and that the active deployment was built after the connection was added. Keep production credentials separate from preview deployments.
+
+Run this check without cookies or a password.
+
+```sh
+curl -fsS -H 'X-Drift: 1' 'https://dreamy-songs.vercel.app/api/drift?op=session'
+```
+
+An anonymous response with `user: null` confirms the function can see the configuration. To check database reads and writes, use the sign-out and playback test above. If the function reports that storage is disconnected, check the production variable names and deploy the latest `main` revision again. Never paste a connection string into an issue or a client-side file.
+
 ## Library details
 
 - Usernames are case-insensitive. Passwords use salted scrypt hashes. Sessions use HTTP-only cookies, expire after 14 days and are revoked on sign-out. Keep your password safe because there is no password recovery flow.
