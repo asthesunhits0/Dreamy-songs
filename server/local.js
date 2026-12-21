@@ -7,7 +7,7 @@ import { openStore } from './local-store.js'
 
 const port = Number(process.env.PORT || 3000)
 const root = resolve('public')
-const types = {'.js':'text/javascript','.html':'text/html','.css':'text/css','.svg':'image/svg+xml','.mp3':'audio/mpeg','.webp':'image/webp','.woff2':'font/woff2','.txt':'text/plain'}
+const types = {'.js':'text/javascript','.html':'text/html','.css':'text/css','.svg':'image/svg+xml','.ico':'image/x-icon','.mp3':'audio/mpeg','.webp':'image/webp','.woff2':'font/woff2','.txt':'text/plain'}
 mkdirSync('.local',{recursive:true,mode:0o700})
 const handler = createHandler(openStore('.local/drift.sqlite'),{local:true})
 createServer(async(req,res)=>{

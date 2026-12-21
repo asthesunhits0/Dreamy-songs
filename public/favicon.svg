@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Drift</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#30277c"/>
+      <stop offset=".6" stop-color="#6940c2"/>
+      <stop offset="1" stop-color="#c24991"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#sky)"/>
+  <g transform="translate(3.25 9.5) scale(1.25)" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.05">
+    <path d="M9.3 27.4a7.9 7.9 0 0 1 1-15.75 12.36 12.36 0 0 1 23.82 1.93A7.12 7.12 0 1 1 36 27.5"/>
+    <path d="M14.5 22v6M20 16v17M25.5 13.8V30M31 20v6.8"/>
+  </g>
+</svg>
