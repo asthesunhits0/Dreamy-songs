@@ -1,13 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createHandler } from '../server/app.js'
 import { openStore } from '../server/local-store.js'
 import { PGlite } from '@electric-sql/pglite'
 import { postgresStore } from '../server/postgres.js'
 import { Conflict, StorageFull } from '../server/store.js'
 
-const demo = readFileSync(new URL('../public/media/weightless.mp3',import.meta.url))
+// Silent MPEG-1 Layer III frames, large enough to span two upload parts.
+function multipartAudio() {
+  const frame = Buffer.alloc(417)
+  frame.set([0xff,0xfb,0x90,0x00])
+  return Buffer.alloc(frame.length * 10000,frame)
+}
 const user = {name:'Sky_1',password:'a test passphrase'}
 const origin = 'https://drift.test'
 function client(handle) {
@@ -58,7 +62,7 @@ test(engine+' private accounts, integrity of multi-part playback, quota and revo
   assert.equal((await b('login',{...user,password:'wrong password'})).status,401)
   assert.equal((await b('register',{...user,name:'Sky2'})).status,201)
   assert.equal((await a('start',{title:'test',size:signup.body.maxSongBytes+1})).status,413)
-  const bytes=Buffer.concat([demo,demo])
+  const bytes=multipartAudio()
   const start=await a('start',{title:'أغنية',size:bytes.length,artist:'Drift'})
   assert.equal(start.status,201)
   const {id,partSize}=start.body

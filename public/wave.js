@@ -1,10 +1,13 @@
-import {envelope} from './demo.js'
-
 // Use short-time energy so even heavily mastered songs show their phrasing.
 export function waveform(canvas) {
-  let energy = envelope, progress = 0, preview = -1
+  let energy = [], progress = 0, preview = -1
   const ctx = canvas.getContext('2d')
   function analyse(buffer) {
+    if (!buffer) {
+      energy = []
+      ctx.clearRect(0,0,width,height)
+      return
+    }
     const data = buffer.getChannelData(0)
     const n = Math.min(data.length, 4096)
     energy = new Float32Array(n)

@@ -76,12 +76,11 @@
       <div class="deck">
         <div class="art inset">
           <div class="sprite artwork"><i class="sprite"></i></div>
-          <img id="cover" draggable="false" src="./media/weightless.webp" alt="">
+          <img id="cover" draggable="false" alt="">
         </div>
         <div class="info" aria-live="polite">
-          <div>Artist:<button class="combo" data-menu="artists" aria-label="Choose artist"><span id="artist">Drift</span></button></div>
-          <div>Track:<button class="combo" data-menu="tracks" aria-label="Choose track"><span id="title">Weightless</span></button></div>
-          <span class="sr" id="demo">Demo track</span>
+          <div>Artist:<button class="combo" data-menu="artists" aria-label="Choose artist"><span id="artist"></span></button></div>
+          <div>Track:<button class="combo" data-menu="tracks" aria-label="Choose track"><span id="title"></span></button></div>
         </div>
         <div class="display inset">
           <div class="time"><span id="elapsed">00:00</span> / <span id="duration">00:00</span></div>
@@ -138,7 +137,7 @@
           <input type="range" min="0" max="100" value="85" id="volume" aria-label="Volume level">
         </div>
       </div>
-      <div class="status"><span id="play-state">Ready</span><span>Stereo &nbsp; 44.1 kHz</span></div>
+      <div class="status"><span id="play-state">Add a song to start</span><span>Stereo &nbsp; 44.1 kHz</span></div>
     </section>
     <section class="window side" id="queue-dialog" aria-label="Play Queue">
       <div class="titlebar"><i class="sprite notes"></i>Play Queue</div>
@@ -147,7 +146,7 @@
       <div class="foot">
         <button class="add-song" title="Add song" aria-label="Add song"><svg><use href="#i-add"/></svg></button>
         <button id="repeat" aria-label="Repeat song" aria-pressed="false" title="Repeat song"><svg><use href="#i-repeat"/></svg></button>
-        <span id="track-count"></span>
+        <span id="track-count">0 tracks</span>
       </div>
     </section>
   </main>

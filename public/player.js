@@ -36,10 +36,7 @@ const params = ['speed','reverb','echo','warmth']
 let settings = {...presets[0],on:true}
 let lastPreset = presets[0]
 const engine = new Player(settings, ended)
-const queue = [
-  {title:'Weightless',artist:'Drift',duration:106,art:'./media/weightless.webp',url:'./media/weightless.mp3'},
-  {title:'Midnight',artist:'Drift',duration:90,art:'./media/dusk.webp',url:'./media/midnight.mp3'}
-]
+const queue = []
 let active = null, pending = null, requestID = 0, intent = false
 let repeat = false, seeking = false, frame, lastVolume = 85
 const wave = waveform(id('wave'))
@@ -70,16 +67,18 @@ function setPlaybackUI() {
   const playing = engine.playing
   document.body.classList.toggle('playing', playing)
   icon(play, playing && compact.matches ? 'pause':'play')
-  id('play-state').textContent = pending ? 'Loading…' : playing ? 'Playing' :
+  id('play-state').textContent = pending ? 'Loading…' : !queue.length ? 'Add a song to start' : playing ? 'Playing' :
     engine.position && engine.position < engine.buffer.duration ? 'Paused' : 'Ready'
   label(play, playing ? 'Pause':'Play')
   id('export').disabled = !engine.buffer || !!pending
+  $('[data-click="export"]').disabled = id('export').disabled
   seek.disabled = !engine.buffer
-  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing':'paused'
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = !engine.buffer ? 'none' : playing ? 'playing':'paused'
   showTracks()
   tick()
 }
 async function togglePlay() {
+  if (!queue.length) return
   if (pending) {
     intent = !intent
     if (intent) unlock()
@@ -117,6 +116,7 @@ function ended() {
   else setPlaybackUI()
 }
 function skip(change) {
+  if (!queue.length) return
   if (change < 0 && engine.position / engine.rate > 3 && !pending) {
     engine.seek(0)
     if (!engine.playing) togglePlay()
@@ -147,10 +147,7 @@ async function loadTrack(track, autoplay, attempts = 0) {
         if (request !== requestID) return
         if (tags.cover && !track.art.startsWith('blob:')) track.art=URL.createObjectURL(tags.cover)
       }
-      const bytes = source ? await source.arrayBuffer() : await fetch(track.url).then(response => {
-        if (!response.ok) throw new Error('Unavailable audio')
-        return response.arrayBuffer()
-      })
+      const bytes = await source.arrayBuffer()
       if (request !== requestID) return
       audio = await decode(bytes)
     }
@@ -183,7 +180,7 @@ async function loadTrack(track, autoplay, attempts = 0) {
       }
     }
     notify('Couldn’t play this file. Try an MP3, WAV, FLAC or another browser-supported song.')
-    if (!active && queue[0] !== track) return loadTrack(queue[0],false)
+    if (!active && queue.length && queue[0] !== track) return loadTrack(queue[0],false)
   } finally {
     clearTimeout(loadingTimer)
     if (request === requestID) setPlaybackUI()
@@ -195,7 +192,6 @@ function updateInfo() {
   id('title').title = active.title
   id('title').classList.toggle('long',active.title.length > 13)
   id('artist').textContent = active.artist
-  id('demo').hidden = !!(active.file || active.cloud)
   id('cover').src = active.art
   if ('mediaSession' in navigator && window.MediaMetadata) {
     navigator.mediaSession.metadata = new MediaMetadata({title:active.title,artist:active.artist,artwork:[{src:active.art}]})
@@ -213,7 +209,7 @@ function removeTrack(track) {
   const index = queue.indexOf(track)
   if (index !== -1) queue.splice(index,1)
   if (track.art.startsWith('blob:')) URL.revokeObjectURL(track.art)
-  showTracks()
+  setPlaybackUI()
 }
 function showDurations() {
   const rate=speed(settings)
@@ -226,7 +222,10 @@ function showTracks() {
   const tracks = id('tracks')
   const scroll=tracks.scrollTop
   tracks.replaceChildren()
-  id('track-count').textContent=queue.length+' tracks'
+  for (const button of document.querySelectorAll('.transport button, .info .combo, #repeat')) {
+    button.disabled = !queue.length
+  }
+  id('track-count').textContent=queue.length+(queue.length===1?' track':' tracks')
   for (const track of queue) {
     const row = document.createElement('div')
     const current = track === active
@@ -236,14 +235,14 @@ function showTracks() {
     name.className='track-name'
     name.textContent=track.title
     btn.append(name,document.createElement('time'))
-    btn.title=track.title+' — '+track.artist+(track.cloud ? ' · Library' : track.file ? '' : ' · Demo track')
+    btn.title=track.title+' — '+track.artist+(track.cloud ? ' · Library' : '')
     btn.onclick = () => {
       openPane('player')
       if (current && !pending) togglePlay()
       else loadTrack(track,true)
     }
     row.append(btn)
-    if ((track.file || track.cloud) && !current && pending !== track) {
+    if (!current && pending !== track) {
       const remove = document.createElement('button')
       remove.innerHTML = svg('x')
       label(remove,'Remove '+track.title)
@@ -574,7 +573,7 @@ if ('mediaSession' in navigator) {
     try { navigator.mediaSession.setActionHandler(name,action) } catch { /* optional media key */ }
   }
 }
-loadTrack(queue[0],false)
+setPlaybackUI()
 
 function clearLibraryQueue(songId) {
   const matches=track=>track?.cloud && (!songId || track.cloud.id===songId)
@@ -586,23 +585,26 @@ function clearLibraryQueue(songId) {
     if (matches(active)) {
       engine.load(null)
       active=null
-      id('cover').src=queue[0].art
-      id('title').textContent=queue[0].title
-      id('artist').textContent=queue[0].artist
-      id('demo').hidden=false
+      id('cover').removeAttribute('src')
+      id('title').textContent=id('title').title=id('artist').textContent=''
+      id('title').classList.remove('long')
+      id('elapsed').textContent=id('duration').textContent='00:00'
+      seek.value=0
+      seek.removeAttribute('aria-valuetext')
+      wave.analyse(null)
       if ('mediaSession' in navigator) navigator.mediaSession.metadata=null
       seeking=false
     }
   }
   for (const track of [...queue]) if (matches(track)) removeTrack(track)
-  if (reset) loadTrack(queue[0],false)
+  if (reset && queue.length) loadTrack(queue[0],false)
 }
 function enqueue(song) {
   let track=queue.find(t=>t.cloud?.id===song.id)
   if (!track) {
     track={cloud:song,title:song.title,artist:song.artist || 'Library',art:'./media/dusk.webp'}
     queue.push(track)
-    showTracks()
+    setPlaybackUI()
   }
   return track
 }

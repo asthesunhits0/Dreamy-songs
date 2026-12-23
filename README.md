@@ -1,6 +1,6 @@
 # Drift
 
-[Open Drift](https://drift-noch.vercel.app) to play a demo or choose **Add song** to open music on your device. Adjust speed, reverb, echo and warmth, then choose **Export** and download an MP3 (320 kbps), M4A (AAC targeting 256 kbps), FLAC (lossless 16-bit) or WAV (16-bit PCM). All four use stereo audio at 44.1 kHz with the current effects. The browser loads the selected encoder on demand. The Web Audio player works without signing in. Local songs stay in the browser.
+[Open Drift](https://drift-noch.vercel.app) and choose **Add song** to open music on your device. Adjust speed, reverb, echo and warmth, then choose **Export** and download an MP3 (320 kbps), M4A (AAC targeting 256 kbps), FLAC (lossless 16-bit) or WAV (16-bit PCM). All four use stereo audio at 44.1 kHz with the current effects. The browser loads the selected encoder on demand. The Web Audio player works without signing in. Local songs stay in the browser.
 
 **Library** lets you register with a username and password, sign in from another device, upload songs, play them, queue them and delete them. Only songs explicitly uploaded through Library go to the server.
 

@@ -90,9 +90,10 @@ function popup(button,items) {
   if (wasOpen) return
   anchor=button
   button.setAttribute('aria-expanded','true')
-  for (const [text,action] of items) {
+  for (const [text,action,target] of items) {
     const item=document.createElement('button')
     item.textContent=text
+    item.disabled=!!target?.disabled
     item.onclick=()=>{
       dismiss()
       button.focus({preventScroll:true})
@@ -105,7 +106,7 @@ function popup(button,items) {
   menu.style.minWidth=Math.max(150,rect.width)+'px'
   menu.style.left=Math.max(3,Math.min(rect.left,innerWidth-menu.offsetWidth-4))+'px'
   menu.style.top=Math.max(3,rect.bottom+menu.offsetHeight>innerHeight ? rect.top-menu.offsetHeight : rect.bottom)+'px'
-  menu.querySelector('button')?.focus({preventScroll:true})
+  menu.querySelector('button:enabled')?.focus({preventScroll:true})
 }
 
 export function setupDesktop(trackOptions) {
@@ -123,15 +124,16 @@ export function setupDesktop(trackOptions) {
     id('preset-button').focus()
     id('preset-button').click()
   }
+  const control=(text,key)=>[text,click(key),id(key)]
   const add=['Add Song',click('add')]
   const library=['My Library',click('library-button')]
   const queue=['Play Queue',()=>openPane('queue-dialog')]
   const reset=['Reset Effects',click('reset')]
   const menus={
-    file:[add,library,['Export...',click('export')]],
-    playback:[['Play / Pause',click('play')],['Previous',click('previous')],['Next',click('next')],['Repeat Song',click('repeat')],reset],
+    file:[add,library,control('Export...','export')],
+    playback:[control('Play / Pause','play'),control('Previous','previous'),control('Next','next'),control('Repeat Song','repeat'),reset],
     library:[library,queue,add],
-    queue:[add,['Repeat Song',click('repeat')],library],
+    queue:[add,control('Repeat Song','repeat'),library],
     edit:[['Dream Effects',presets],reset,['Mute / Unmute',click('mute')]],
     view:[['My Library',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore]]
   }
@@ -155,7 +157,7 @@ export function setupDesktop(trackOptions) {
       dismiss()
     } else if (['ArrowUp','ArrowDown'].includes(event.key)) {
       event.preventDefault()
-      const buttons=[...menu.children]
+      const buttons=[...menu.querySelectorAll('button:enabled')]
       const index=buttons.indexOf(document.activeElement)
       buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus()
     }
