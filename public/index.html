@@ -15,9 +15,8 @@
   <meta name="theme-color" content="#1b1c53">
   <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=2">
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=2">
-  <link rel="preload" as="image" href="./media/dusk.webp">
-  <link rel="preload" as="font" type="font/woff2" href="./fonts/newsreader.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="./fonts/dm.woff2" crossorigin>
+  <link rel="preload" as="image" href="./media/sprites.webp">
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/clock.woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./library.css">
   <script type="module" src="./player.js"></script>
@@ -26,6 +25,11 @@
   <div id="sky" aria-hidden="true"></div>
   <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
     <defs>
+      <filter id="cut-blue" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 4 0 0 -1.15"/>
+      </filter>
+      <symbol id="i-rewind" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 12 12 5v14zM12 12 23 5v14z"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 5h14v14H5z"/></symbol>
       <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-queue" viewBox="0 0 24 24"><path d="M3 5.5h12M3 11.5h9M3 17.5h5M17.5 17V9l4-1.2"/><ellipse cx="14.8" cy="17.6" rx="2.7" ry="2.15"/></symbol>
       <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M4 15.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3.5"/></symbol>
@@ -50,71 +54,62 @@
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5.5 6l1 15h11l1-15M10 10v7M14 10v7"/></symbol>
     </defs>
   </svg>
-  <header class="topbar">
-    <div class="brand"><img src="./media/drift.svg" alt="" width="46" height="36">Drift</div>
-    <nav aria-label="Music">
-      <button id="library-button" aria-haspopup="dialog" title="Library and account"><svg><use href="#i-library"/></svg><span>Library</span></button>
-      <button id="queue-button" aria-haspopup="dialog"><svg><use href="#i-queue"/></svg><span>Queue</span></button>
-      <button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button>
-    </nav>
-  </header>
   <input type="file" hidden multiple id="files" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff,.webm">
+  <header><h1 class="brand sprite" aria-label="Drift"></h1></header>
   <main>
-    <section class="player" aria-label="Music player">
-      <div class="art" aria-hidden="true">
-        <div class="vinyl"><div class="grooves"></div><div class="record-label"></div></div>
-        <div class="sleeve"><img id="cover" draggable="false" src="./media/weightless.webp" alt=""></div>
+    <section class="window side" id="library-window" aria-label="My Library">
+      <div class="titlebar"><i class="sprite folder"></i>My Library</div>
+      <nav class="menu" aria-label="Library menu"><button data-menu="file">File</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-help>Help</button></nav>
+      <div class="pane shortcuts">
+        <button data-click="library-button"><i class="sprite disc"></i>All Songs</button>
+        <button data-preset><i class="sprite heart"></i>Dream Effects</button>
+        <button data-open="queue-dialog"><i class="sprite clock"></i>Play Queue</button>
+        <button class="add-song"><i class="sprite folder"></i>Add Song</button>
+        <button data-click="export"><i class="sprite folder"></i>Export Mix</button>
+        <button data-click="library-button"><i class="sprite folder"></i>My Account</button>
       </div>
-      <div class="details">
-        <div class="song-line">
-          <div class="song-info" aria-live="polite">
-            <h1 id="title">Weightless</h1>
-            <div class="subtitle"><span id="artist">Drift</span><span id="demo">Demo track</span></div>
-          </div>
-          <button id="export" aria-label="Export song" aria-haspopup="dialog" title="Export song"><svg><use href="#i-export"/></svg><span>Export</span></button>
-        </div>
-        <div class="timeline">
-          <div class="scrubber">
-            <canvas id="wave" aria-hidden="true"></canvas>
-            <input aria-label="Seek through song" id="seek" type="range" value="0" min="0" max="1000" step="any">
-          </div>
-          <div class="time"><span id="elapsed">0:00</span><span id="duration">2:00</span></div>
-        </div>
-        <div class="controls">
-          <button id="repeat" aria-label="Repeat song" aria-pressed="false" title="Repeat song"><svg><use href="#i-repeat"/></svg></button>
-          <div class="transport">
-            <button id="previous" title="Previous song" aria-label="Previous song"><svg><use href="#i-back"/></svg></button>
-            <button id="play" aria-label="Play" title="Play"><svg><use href="#i-play"/></svg></button>
-            <button id="next" title="Next song" aria-label="Next song"><svg><use href="#i-back"/></svg></button>
-          </div>
-          <div class="volume-box">
-            <button id="volume-button" aria-label="Volume" title="Volume" aria-controls="volume-panel" aria-expanded="false"><svg><use href="#i-volume"/></svg></button>
-            <div id="volume-panel" class="popover" hidden>
-              <button id="mute" aria-label="Mute" title="Mute"><svg><use href="#i-volume"/></svg></button>
-              <input type="range" min="0" max="100" value="85" id="volume" aria-label="Volume level">
-            </div>
-          </div>
-        </div>
-      </div>
+      <div class="foot"><button data-click="library-button">Upload Song</button></div>
     </section>
-
-    <section class="mixer" aria-label="Dream settings">
-      <div class="mixer-top">
-        <div class="mode">
-          <svg aria-hidden="true"><use href="#i-moon"/></svg>
-          <label for="dream">Dream mode</label>
-          <button id="dream" role="switch" aria-checked="true" aria-label="Dream mode"><span></span></button>
+    <section class="window player" id="player" aria-label="Music player">
+      <div class="titlebar"><i class="sprite cloud"></i>Drift CD Player</div>
+      <nav class="menu" aria-label="Player menu"><button data-menu="file">File</button><button data-menu="playback">Playback</button><button data-menu="library">Library</button><button data-help>Help</button></nav>
+      <div class="deck">
+        <div class="art inset">
+          <div class="sprite artwork"><i class="sprite"></i></div>
+          <img id="cover" draggable="false" src="./media/weightless.webp" alt="">
         </div>
+        <div class="info" aria-live="polite">
+          <div>Artist:<button class="combo" data-menu="artists" aria-label="Choose artist"><span id="artist">Drift</span></button></div>
+          <div>Track:<button class="combo" data-menu="tracks" aria-label="Choose track"><span id="title">Weightless</span></button></div>
+          <span class="sr" id="demo">Demo track</span>
+        </div>
+        <div class="display inset">
+          <div class="time"><span id="elapsed">00:00</span> / <span id="duration">00:00</span></div>
+          <canvas id="wave" aria-hidden="true"></canvas>
+        </div>
+        <input aria-label="Seek through song" id="seek" type="range" value="0" min="0" max="1000" step="any">
+        <div class="transport">
+          <button id="previous" title="Previous song" aria-label="Previous song"><svg><use href="#i-back"/></svg></button>
+          <button id="rewind" title="Back 5 seconds" aria-label="Back 5 seconds"><svg><use href="#i-rewind"/></svg></button>
+          <button id="play" aria-label="Play" title="Play"><svg><use href="#i-play"/></svg></button>
+          <button id="pause" title="Pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+          <button id="stop" title="Stop" aria-label="Stop"><svg><use href="#i-stop"/></svg></button>
+          <button id="forward" title="Forward 5 seconds" aria-label="Forward 5 seconds"><svg><use href="#i-rewind"/></svg></button>
+          <button id="next" title="Next song" aria-label="Next song"><svg><use href="#i-back"/></svg></button>
+        </div>
+      </div>
+      <fieldset class="mixer">
+        <legend>Dream Effects</legend>
         <div class="tools">
+          <button id="dream" role="switch" aria-checked="true" aria-label="Dream mode"><span class="inset"></span>Enabled</button>
           <div class="presets">
-            <button id="preset-button" aria-haspopup="true" aria-expanded="false" aria-controls="preset-list" title="Choose a preset">
-              <svg><use href="#i-cloud"/></svg><span id="preset-name">Daydream</span><svg class="chev"><use href="#i-down"/></svg>
+            <button class="combo" id="preset-button" aria-haspopup="true" aria-expanded="false" aria-controls="preset-list" title="Choose a preset">
+              <svg><use href="#i-cloud"/></svg><span id="preset-name">Daydream</span>
             </button>
             <div id="preset-list" class="popover" hidden></div>
           </div>
           <button id="reset" aria-label="Reset effects" title="Reset effects"><svg><use href="#i-reset"/></svg></button>
         </div>
-      </div>
       <div class="parameters">
         <div class="parameter">
           <div><svg><use href="#i-speed"/></svg><label for="speed">Speed</label><output for="speed">0.88×</output></div>
@@ -133,8 +128,45 @@
           <input type="range" min="0" max="100" value="35" id="warmth">
         </div>
       </div>
+      </fieldset>
+      <div class="actions">
+        <button class="add-song" id="add"><i class="sprite folder"></i>Add Song</button>
+        <button id="library-button" aria-haspopup="dialog" title="Library and account">Library</button>
+        <button id="export" aria-label="Export song" aria-haspopup="dialog" title="Export song"><i class="floppy" aria-hidden="true"></i>Export...</button>
+        <div id="volume-panel">
+          <button id="mute" aria-label="Mute" title="Mute"><i class="sprite speaker"></i><svg><use href="#i-volume"/></svg></button>
+          <input type="range" min="0" max="100" value="85" id="volume" aria-label="Volume level">
+        </div>
+      </div>
+      <div class="status"><span id="play-state">Ready</span><span>Stereo &nbsp; 44.1 kHz</span></div>
+    </section>
+    <section class="window side" id="queue-dialog" aria-label="Play Queue">
+      <div class="titlebar"><i class="sprite notes"></i>Play Queue</div>
+      <nav class="menu" aria-label="Queue menu"><button data-menu="queue">Queue</button><button data-menu="edit">Edit</button><button data-help>Help</button></nav>
+      <div class="pane" id="tracks"></div>
+      <div class="foot">
+        <button class="add-song" title="Add song" aria-label="Add song"><svg><use href="#i-add"/></svg></button>
+        <button id="repeat" aria-label="Repeat song" aria-pressed="false" title="Repeat song"><svg><use href="#i-repeat"/></svg></button>
+        <span id="track-count"></span>
+      </div>
     </section>
   </main>
+  <nav class="taskbar" aria-label="Drift">
+    <button id="start" data-menu="view"><i class="sprite cloud"></i>Drift</button>
+    <button data-open="library-window"><i class="sprite folder"></i><span><span class="wide">My </span>Library</span></button>
+    <button data-open="player" aria-pressed="true"><i class="sprite disc"></i><span><span class="wide">Drift CD </span>Player</span></button>
+    <button data-open="queue-dialog" id="queue-button"><i class="sprite notes"></i><span><span class="wide">Play </span>Queue</span></button>
+    <button data-click="library-button" id="account"><i class="sprite user"></i><span id="account-name">Sign in</span></button>
+    <div class="tray"><button data-click="mute" title="Mute or unmute" aria-label="Mute or unmute"><i class="sprite speaker"></i></button><time id="clock"></time></div>
+  </nav>
+  <div id="menu" class="popover" hidden></div>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-top"><h2 id="help-title">Drift Help</h2><button data-close aria-label="Close help"><svg><use href="#i-x"/></svg></button></div>
+    <p><b>Add Song</b> opens audio on this device. Drop files onto the player or select them from your device.</p>
+    <p><b>Library</b> lets you sign in and upload songs to your private account.</p>
+    <p><b>Dream Effects</b> changes the sound as you listen. Choose a preset or move the sliders, then use <b>Export</b> to download the mix.</p>
+    <p>Press Space to play or pause and the arrow keys to skip five seconds.</p>
+  </dialog>
   <dialog id="library-dialog" aria-labelledby="library-title">
     <div class="dialog-top">
       <h2 id="library-title">Your library</h2>
@@ -174,11 +206,6 @@
       <p id="delete-summary"></p>
       <div class="library-actions"><button id="keep-song">Keep song</button><button id="delete-song">Delete song</button></div>
     </div>
-  </dialog>
-  <dialog id="queue-dialog" aria-labelledby="queue-title">
-    <div class="dialog-top"><h2 id="queue-title">Play queue</h2><button data-close aria-label="Close queue"><svg><use href="#i-x"/></svg></button></div>
-    <div id="tracks"></div>
-    <div class="dialog-footer"><button class="light-pill add-song"><svg><use href="#i-add"/></svg>Add song</button><p>Add song plays files locally. Use Library to upload.</p></div>
   </dialog>
   <dialog id="export-dialog" aria-labelledby="export-title">
     <div class="dialog-top"><h2 id="export-title">Export song</h2><button data-close aria-label="Close export"><svg><use href="#i-x"/></svg></button></div>

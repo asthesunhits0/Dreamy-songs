@@ -17,7 +17,7 @@ export function waveform(canvas) {
     }
     resize()
   }
-  let bars = [], width, height, gap
+  let width, height
   function resize() {
     width = canvas.clientWidth
     height = canvas.clientHeight
@@ -25,42 +25,27 @@ export function waveform(canvas) {
     canvas.width = Math.round(width*dpr)
     canvas.height = Math.round(height*dpr)
     ctx.setTransform(dpr,0,0,dpr,0,0)
-    bars = []
-    if (!energy.length || !width || !height) return
-    const count = Math.max(1,Math.floor(width/4.7))
-    gap = width / count
-    for (let i = 0; i < count; i++) {
-      const part = energy.subarray(Math.floor(i/count*energy.length),Math.ceil((i+.76)/count*energy.length))
-      const avg = part.reduce((s,v)=>s+v,0) / part.length
-      bars.push(avg*.48 + Math.max(...part)*.32 + part[0]*.20)
-    }
-    const sorted = [...bars].sort((a,b)=>a-b)
-    const lo = sorted[Math.floor(count*.05)]*.78
-    const hi = sorted[Math.floor(count*.99)] || 1
-    bars = bars.map(value => Math.min(1, .07 + .92 * Math.max(0, (value-lo)/(hi-lo))))
     draw()
   }
+  // A small green level display drawn from the original waveform samples.
   function draw() {
+    if (!width || !height || !energy.length) return
     ctx.clearRect(0,0,width,height)
-    const thick = Math.max(2,gap*.56)
-    const fill = ctx.createLinearGradient(0,0,width,0)
-    fill.addColorStop(0,'#ffcee8')
-    fill.addColorStop(1,'#ddd8ff')
-    bars.forEach((value,i) => {
-      const fraction = i/bars.length
-      const size = Math.max(thick,value*(height-3))
-      ctx.fillStyle = fraction <= progress ? fill : fraction <= preview ? '#f4e9ffda' : '#dfd3ff99'
-      const x = gap * (i+.5) - thick/2
-      ctx.beginPath()
-      if (ctx.roundRect) ctx.roundRect(x,(height-size)/2,thick,size,thick/2)
-      else ctx.rect(x,(height-size)/2,thick,size)
-      ctx.fill()
-    })
+    const count=16
+    const step=width/count
+    const offset=Math.floor((preview<0 ? progress : preview)*(energy.length-1))
+    ctx.fillStyle='#77ff7b'
+    for (let i=0;i<count;i++) {
+      const level=energy[Math.min(energy.length-1,offset+i)] || 0
+      const peak=Math.max(.08,1-Math.abs(i-6)/8)
+      const bar=Math.ceil(height*Math.min(1,peak*(.53+level*2.8)+.1*Math.sin(i*5)))
+      ctx.fillRect(Math.floor(i*step),height,Math.max(2,Math.round(step*.65)),-Math.max(2,bar))
+    }
   }
   let previous = -1
   function paint(position, hover = -1) {
     progress = position
-    const bar = Math.floor(position * bars.length)
+    const bar = Math.floor(position * energy.length)
     if (previous === bar && preview === hover) return
     previous = bar
     preview = hover

@@ -1,3 +1,4 @@
+import {openPane, setupDesktop} from './desktop.js'
 import {setupLibrary} from './library.js'
 import {songFile} from './library-api.js'
 import {decode, speed, Player, exportLength, renderSong} from './audio.js'
@@ -36,15 +37,15 @@ let settings = {...presets[0],on:true}
 let lastPreset = presets[0]
 const engine = new Player(settings, ended)
 const queue = [
-  {title:'Weightless',artist:'Drift',art:'./media/weightless.webp',url:'./media/weightless.mp3'},
-  {title:'Midnight',artist:'Drift',art:'./media/dusk.webp',url:'./media/midnight.mp3'}
+  {title:'Weightless',artist:'Drift',duration:106,art:'./media/weightless.webp',url:'./media/weightless.mp3'},
+  {title:'Midnight',artist:'Drift',duration:90,art:'./media/dusk.webp',url:'./media/midnight.mp3'}
 ]
 let active = null, pending = null, requestID = 0, intent = false
 let repeat = false, seeking = false, frame, lastVolume = 85
 const wave = waveform(id('wave'))
 const seek = id('seek')
 const play = id('play')
-const queueDialog = id('queue-dialog')
+const compact = matchMedia('(max-width: 980px)')
 const exportDialog = id('export-dialog')
 
 function updateTime(hover = -1) {
@@ -53,7 +54,7 @@ function updateTime(hover = -1) {
   const duration = engine.buffer.duration / speed(settings)
   if (!seeking) seek.value = pos * 1000
   wave.paint(pos,hover)
-  const elapsed = time(pos * duration), total = time(duration)
+  const elapsed = time(pos * duration).padStart(5,'0'), total = time(duration).padStart(5,'0')
   if (id('elapsed').textContent !== elapsed || id('duration').textContent !== total) {
     id('elapsed').textContent = elapsed
     id('duration').textContent = total
@@ -68,12 +69,14 @@ function setPlaybackUI() {
   cancelAnimationFrame(frame)
   const playing = engine.playing
   document.body.classList.toggle('playing', playing)
-  icon(play, playing ? 'pause':'play')
+  icon(play, playing && compact.matches ? 'pause':'play')
+  id('play-state').textContent = pending ? 'Loading…' : playing ? 'Playing' :
+    engine.position && engine.position < engine.buffer.duration ? 'Paused' : 'Ready'
   label(play, playing ? 'Pause':'Play')
   id('export').disabled = !engine.buffer || !!pending
   seek.disabled = !engine.buffer
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing':'paused'
-  if (queueDialog.open) showTracks()
+  showTracks()
   tick()
 }
 async function togglePlay() {
@@ -154,6 +157,7 @@ async function loadTrack(track, autoplay, attempts = 0) {
     if (request !== requestID) return
     clearTimeout(loadingTimer)
     if (id('toast').textContent.startsWith('Loading ')) id('toast').hidden = true
+    track.duration = audio.duration
     engine.load(audio)
     active = track
     pending = null
@@ -209,24 +213,32 @@ function removeTrack(track) {
   const index = queue.indexOf(track)
   if (index !== -1) queue.splice(index,1)
   if (track.art.startsWith('blob:')) URL.revokeObjectURL(track.art)
-  if (queueDialog.open) showTracks()
+  showTracks()
+}
+function showDurations() {
+  const rate=speed(settings)
+  id('tracks').querySelectorAll('time').forEach((el,i)=>{
+    const track=queue[i]
+    el.textContent=track===pending ? '…' : track.duration ? time(track.duration/rate) : ''
+  })
 }
 function showTracks() {
   const tracks = id('tracks')
+  const scroll=tracks.scrollTop
   tracks.replaceChildren()
+  id('track-count').textContent=queue.length+' tracks'
   for (const track of queue) {
     const row = document.createElement('div')
     const current = track === active
     row.className = 'track' + (current?' current':'')
     const btn = document.createElement('button')
-    btn.innerHTML = '<img alt=""><span><span></span><small></small></span>'
-    btn.querySelector('img').src = track.art
-    btn.querySelector('span span').textContent = track.title
-    btn.querySelector('small').textContent = track === pending ? 'Loading…' : track.artist + (track.cloud ? ' · Library' : track.file ? '' : ' · Demo track')
-    if (current) btn.insertAdjacentHTML('beforeend',svg(engine.playing?'pause':'play'))
-    btn.title = track.title
+    const name=document.createElement('span')
+    name.className='track-name'
+    name.textContent=track.title
+    btn.append(name,document.createElement('time'))
+    btn.title=track.title+' — '+track.artist+(track.cloud ? ' · Library' : track.file ? '' : ' · Demo track')
     btn.onclick = () => {
-      queueDialog.close()
+      openPane('player')
       if (current && !pending) togglePlay()
       else loadTrack(track,true)
     }
@@ -240,6 +252,8 @@ function showTracks() {
     }
     tracks.append(row)
   }
+  showDurations()
+  tracks.scrollTop=scroll
 }
 function addFiles(files) {
   const songs = [...files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|mp4|wav|flac|ogg|weba|webm|oga|opus|aac|aiff?|caf|alac)$/i.test(f.name))
@@ -247,7 +261,7 @@ function addFiles(files) {
     notify('Choose an audio file, such as MP3, WAV, M4A or FLAC.')
     return
   }
-  queueDialog.close()
+  openPane('player')
   const additions = songs.map(file => {
     const name = file.name.replace(/\.[^.]+$/,'').replace(/_/g,' ')
     const [first,...rest] = name.split(/\s[-–—]\s/)
@@ -266,7 +280,7 @@ function addFiles(files) {
       if (tags.title) track.title = tags.title
       if (tags.cover) track.art = URL.createObjectURL(tags.cover)
       if (active === track) updateInfo()
-      if (queueDialog.open) showTracks()
+      showTracks()
     }
   })()
   if (songs.length > 1) notify(songs.length+' songs added to your queue')
@@ -296,7 +310,26 @@ document.addEventListener('drop',event => {
   $('.drop').hidden = true
   if (event.dataTransfer.files.length && !document.querySelector('dialog[open]')) addFiles(event.dataTransfer.files)
 })
-id('queue-button').onclick = () => {showTracks(); queueDialog.showModal()}
+setupDesktop(kind=>queue.map(track=>[
+  kind==='artists' ? track.artist+' — '+track.title : track.title,
+  ()=>{if (track!==active || pending) loadTrack(track,true)}
+]))
+compact.addEventListener('change',()=>icon(play, engine.playing && compact.matches ? 'pause':'play'))
+id('pause').onclick=()=>{if (pending ? intent : engine.playing) togglePlay()}
+id('stop').onclick=()=>{
+  if (pending ? intent : engine.playing) togglePlay()
+  if (engine.buffer) {
+    engine.seek(0)
+    setPlaybackUI()
+  }
+}
+function nudge(seconds) {
+  if (!engine.buffer) return
+  engine.seek(engine.position + seconds * engine.rate)
+  setPlaybackUI()
+}
+id('rewind').onclick=()=>nudge(-5)
+id('forward').onclick=()=>nudge(5)
 play.onclick = togglePlay
 id('previous').onclick = () => skip(-1)
 id('next').onclick = () => skip(1)
@@ -322,7 +355,7 @@ seek.onpointermove = event => {
 }
 seek.onpointerleave = () => updateTime()
 
-const popovers = [['preset-button','preset-list'],['volume-button','volume-panel']]
+const popovers = [['preset-button','preset-list']]
 function closeMenus(except) {
   for (const [key,panel] of popovers) {
     if (except && id(key).parentElement.contains(except)) continue
@@ -350,7 +383,7 @@ function updateVolume() {
   if (value) lastVolume = value
   engine.setVolume(value/100)
   fill(volume)
-  icon(id('volume-button'),value ? 'volume':'muted')
+  document.body.classList.toggle('muted',!value)
   icon(id('mute'),value ? 'volume':'muted')
   label(id('mute'),value ? 'Mute':'Unmute')
 }
@@ -367,7 +400,7 @@ function updateSettings() {
   for (const key of params) {
     const control = id(key)
     control.value = settings[key]
-    const value = key === 'speed' ? (settings.speed/100).toFixed(2)+'×' : settings[key]+'%'
+    const value = settings[key]+'%'
     control.parentElement.querySelector('output').textContent = value
     control.setAttribute('aria-valuetext',value)
     fill(control)
@@ -380,6 +413,7 @@ function updateSettings() {
     el.setAttribute('aria-pressed',String(current))
     el.lastElementChild.style.visibility = current ? 'visible':'hidden'
   })
+  showDurations()
   engine.update(settings)
   updateTime()
 }
@@ -531,8 +565,7 @@ document.addEventListener('keydown',event => {
   if (event.target.matches('input') || !engine.buffer) return
   if (['ArrowRight','ArrowLeft'].includes(event.key)) {
     event.preventDefault()
-    engine.seek(engine.position + (event.key==='ArrowRight'?5:-5) * engine.rate)
-    setPlaybackUI()
+    nudge(event.key==='ArrowRight'?5:-5)
   }
 })
 if ('mediaSession' in navigator) {
@@ -569,11 +602,12 @@ function enqueue(song) {
   if (!track) {
     track={cloud:song,title:song.title,artist:song.artist || 'Library',art:'./media/dusk.webp'}
     queue.push(track)
+    showTracks()
   }
   return track
 }
 setupLibrary({
-  play:song=>loadTrack(enqueue(song),true),
+  play:song=>{openPane('player');loadTrack(enqueue(song),true)},
   enqueue,remove:clearLibraryQueue,notify,
   queued:id=>queue.some(t=>t.cloud?.id===id)
 })
