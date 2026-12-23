@@ -1,3 +1,4 @@
+@font-face{font-family:"VCR OSD Mono";src:url(./fonts/vcr-osd-mono.woff2) format("woff2");font-display:swap}
 @font-face{font-family:LCD;src:url(./fonts/clock.woff2) format("woff2");font-display:swap}
 :root{
   font-size:clamp(14px,min(1.196vw,2.15svh),24px);
@@ -10,7 +11,7 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#112390;color:#050505;font:1rem/1.15 Tahoma,"Microsoft Sans Serif",Arial,sans-serif;min-height:100svh;padding-bottom:calc(var(--task) + env(safe-area-inset-bottom));user-select:none}
+body{margin:0;background:#112390;color:#050505;font:1rem/1.15 "VCR OSD Mono",Tahoma,"Microsoft Sans Serif",Arial,sans-serif;min-height:100svh;padding-bottom:calc(var(--task) + env(safe-area-inset-bottom));user-select:none}
 #sky{position:fixed;inset:0;background:url(./media/sky.webp) center / 100% 100%;z-index:-1}
 button,input,a{font:inherit;color:inherit;touch-action:manipulation}
 button,a,.combo:after{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;background:var(--silver);box-shadow:var(--up);border:0;border-radius:0;padding:.18rem .7rem;cursor:pointer;text-decoration:none;min-width:0}
@@ -55,7 +56,7 @@ main:has(.expanded) .window:not(.expanded){display:none}
 .window.expanded.player{font-size:1rem}
 .expanded.player>:is(.deck,.mixer,.actions,.status){max-width:42rem;margin-inline:auto}
 .expanded.player .deck{margin-top:clamp(.5rem,7vh,6rem)}
-.titlebar,.dialog-top{display:flex;align-items:center;gap:.4rem;height:1.8rem;padding:.15rem .21rem .15rem .4rem;color:white;background:var(--bar);font-size:1.08rem;font-weight:bold}
+.titlebar,.dialog-top{display:flex;align-items:center;gap:.4rem;height:1.8rem;padding:.15rem .21rem .15rem .4rem;color:white;background:var(--bar);font-size:1.08rem;letter-spacing:.018em;text-shadow:.03em 0}
 .titlebar{cursor:move;touch-action:none}
 .titlebar .cd-logo{filter:drop-shadow(0 0 1px white)}
 .win-actions{display:flex;margin-left:auto;gap:.12rem}
@@ -67,11 +68,12 @@ main:has(.expanded) .window:not(.expanded){display:none}
 .win-actions .close:before{background:linear-gradient(45deg,transparent 43%,black 43% 57%,transparent 57%),linear-gradient(-45deg,transparent 43%,black 43% 57%,transparent 57%)}
 .menu{display:flex;align-items:center;height:1.6rem;box-shadow:inset 0 -1px white,inset 0 -2px grey}
 .menu button,.pane button,.popover button,#dream,#mute,.tray button,#reset{background:none;box-shadow:none;padding:0 .65rem}
-.menu button{height:90%}
+.menu button{height:90%;padding-inline:.48rem}
 .menu button:hover,.menu button[aria-expanded=true],#reset:hover,.tray button:hover{box-shadow:var(--up)}
 .menu button[aria-expanded=true]{background:#dadada}
-.popover{position:fixed;z-index:25;min-width:8.6rem;max-width:calc(100vw - 12px);max-height:min(55dvh,18rem);overflow:auto;padding:.22rem;box-shadow:var(--up),.15rem .15rem #0007}
+.popover{position:fixed;z-index:25;width:max-content;min-width:8.6rem;max-width:calc(100vw - 12px);max-height:min(55dvh,18rem);overflow:auto;padding:.22rem;box-shadow:var(--up),.15rem .15rem #0007}
 .popover button{width:100%;padding:.38rem .6rem;justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+.popover button+button{border-top:2px groove #eee}
 .popover button:hover,.popover button:focus-visible,.pane button:hover,.shortcuts button:first-child,.track.current,.track:focus-within{background:var(--navy);color:white}
 .side{height:23.65rem;display:flex;flex-direction:column;margin-top:1.65rem}
 .side .pane{flex:1;min-height:0;margin:.62rem .68rem 0;padding:.78rem .65rem;overflow:auto;font-size:1.11rem}
@@ -105,7 +107,7 @@ main:has(.expanded) .window:not(.expanded){display:none}
 @media(prefers-reduced-motion:reduce){.artwork i{animation:none}}
 @media(min-width:981px){.playing #play{box-shadow:var(--down);background:#dbdbdb}}
 .info{display:grid;align-content:start;gap:.5rem;min-width:0;padding-left:.45rem}
-.info>div{display:grid;grid-template-columns:3rem minmax(0,1fr);align-items:center}
+.info>div{display:grid;grid-template-columns:4.6rem minmax(0,1fr);align-items:center}
 .combo{justify-content:space-between;text-align:left;padding:.13rem .16rem .13rem .56rem;height:1.7rem;white-space:nowrap}
 .combo span{overflow:hidden;text-overflow:ellipsis}
 .combo:after{content:"";height:100%;width:1.25rem;flex:none;padding:0;background:var(--silver) center/52% 40% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 8'%3E%3Cpath d='M0 0h14L7 8z'/%3E%3C/svg%3E")}
@@ -130,13 +132,15 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
 .presets{position:relative;width:9.8rem}
 #preset-button{width:100%}
 #preset-button svg,.parameters svg{display:none}
-#preset-list{position:absolute;left:0;bottom:100%;width:max-content;min-width:100%}
+#preset-list{position:absolute;left:0;bottom:100%;width:100%;min-width:0}
+#preset-list button{padding:.4rem .32rem;gap:.28rem;white-space:nowrap}
+#preset-list svg{width:1em;height:1em}
 #preset-list svg:last-child{margin-left:auto}
 #reset{margin-left:auto;padding:.25rem .4rem}
 .parameters{margin-top:.3rem}
 .parameter{flex:1;min-width:0;padding:0 .56rem;border-right:2px groove #eee}
 .parameter:last-child{border:0}
-.parameter div{justify-content:space-between;line-height:1.3}
+.parameter div{justify-content:space-between;line-height:1.3;font-size:.9rem}
 .parameter input{display:block;height:1.54rem}
 .bypass .parameters{opacity:.65}
 .actions{margin:.75rem .83rem .88rem;gap:.78rem}
@@ -151,10 +155,9 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
 .muted #mute svg{display:block;width:1.95rem;height:1.75rem}
 .status{height:1.85rem;box-shadow:inset 1px 1px #777,inset -1px -1px #fff;justify-content:space-between;padding:0 .48rem;font-size:.96rem}
 .taskbar{position:fixed;bottom:0;left:0;width:100%;height:calc(var(--task) + env(safe-area-inset-bottom));padding:.34rem .28rem calc(.22rem + env(safe-area-inset-bottom));background:var(--silver);box-shadow:inset 0 2px white;display:flex;gap:.45rem;z-index:15}
-.taskbar button,.tray{font-size:1.05rem}
+.tray{font-size:1.05rem}
 .taskbar button{justify-content:flex-start;min-width:10.3rem;gap:.62rem}
-.taskbar button[aria-pressed=true]{font-weight:bold}
-#start{min-width:0;font-style:italic;font-weight:900;padding-inline:.58rem;margin-right:.55rem;position:relative;text-shadow:.4px .4px}
+#start{min-width:0;font-style:italic;padding-inline:.58rem;margin-right:.55rem;position:relative;text-shadow:.4px .4px}
 #start:after{content:'';height:90%;border-right:2px groove #eee;position:absolute;right:-.55rem}
 #account{margin-left:auto;min-width:0}
 #account-name{max-width:10vw;overflow:hidden;text-overflow:ellipsis}
@@ -164,7 +167,9 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
 @media(min-width:981px) and (min-aspect-ratio:2/1){header{height:7.4rem}.side{margin-top:0}}
 @media(max-width:1100px) and (min-width:981px){
  main{width:98vw;gap:.6rem}
- .side .pane{margin-inline:.35rem;padding-inline:.36rem}
+ .side .pane{margin-inline:.35rem;padding-inline:.36rem;font-size:1rem}
+ .parameter{padding-inline:.27rem}
+ .info>div{grid-template-columns:4.4rem minmax(0,1fr)}
  .deck{margin-inline:.45rem;column-gap:.55rem}
  .display{font-size:1rem}
 }
@@ -180,7 +185,7 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
  .expanded.player>*{flex-shrink:0}
  .expanded.player>:is(.deck,.actions,.mixer,.status){width:min(96%,30rem);margin-inline:auto}
  .expanded.player .deck{margin-top:.7rem}
- .titlebar{height:1.77rem;font-size:1.04rem;cursor:default;touch-action:auto}
+ .titlebar{height:1.77rem;font-size:1rem;gap:.24rem;cursor:default;touch-action:auto}
  .win-actions button{width:1.6rem;height:1.45rem}
  .side{height:clamp(23rem,66svh,34rem);margin:0}
  .side .pane{padding:.7rem}
@@ -189,7 +194,7 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
  .deck{grid-template-columns:38% minmax(0,1fr);grid-template-rows:auto 2.22rem 1.86rem 2.14rem;gap:.22rem .85rem;margin:.62rem .49rem .42rem}
  .art{grid-row:1;aspect-ratio:1.035;width:100%;align-self:center}
  .info{gap:.28rem;padding:0;align-content:space-around}
- .info>div{grid-template-columns:auto;gap:.22rem}
+ .info>div{grid-template-columns:1fr;gap:.22rem}
  .combo{height:1.72rem}
  .combo:after{width:1.45rem}
  .display,#seek,.transport{grid-column:1/-1}
@@ -198,15 +203,17 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
  .transport svg{width:1.63rem;height:1.38rem}
  input[type=range]{height:1.83rem}
  .mixer{margin:0 .45rem;padding:.14rem .41rem .24rem}
- .tools{gap:.5rem;margin-bottom:.22rem}
+ .tools{gap:.5rem;margin-bottom:.22rem;font-size:.95rem}
  #dream{gap:.48rem;padding:0 .25rem;height:2rem}
- .presets{flex:1}
+ .presets{flex:1;min-width:0}
+ #preset-button{padding-left:.25rem}
+ .popover button{min-height:2.45rem}
  #reset{padding:.23rem .15rem}
  .parameters{display:grid;grid-template-columns:1fr 1fr;margin:0}
  .parameter{padding:.18rem .6rem .06rem}
  .parameter:nth-child(2n){border-right:0}
  .parameter:nth-child(-n+2){border-bottom:2px groove #eee}
- .parameter div{line-height:1.15}
+ .parameter div{line-height:1.15;font-size:1rem}
  .parameter input{height:1.52rem}
  .actions{margin:.5rem .55rem .28rem;display:grid;grid-template-columns:1fr 1fr;gap:.23rem .52rem}
  .actions>button{height:2.15rem}
@@ -214,7 +221,7 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
  .floppy{aspect-ratio:1;box-shadow:inset 0 0 0 1.5px #101030;background:linear-gradient(90deg,#222 40%,white 40% 63%,#222 63%) top center/58% 41% no-repeat,repeating-linear-gradient(white 0 2px,#aaa 2px 3px) bottom 2px center/68% 42% no-repeat,#3349ba}
  #volume-panel{grid-column:1/-1;margin:0;width:auto;padding-inline:.35rem;gap:1rem}
  #mute .speaker{width:1.64rem}
- .status{height:1.5rem;font-size:.87rem}
+ .status{height:1.5rem;font-size:.84rem}
  .taskbar{gap:.26rem;padding:.28rem .15rem calc(.18rem + env(safe-area-inset-bottom))}
  .taskbar button{min-width:0;flex:1;flex-direction:column;justify-content:center;gap:.08rem;font-size:.92rem;padding:.08rem}
  .taskbar i.sprite{height:1.42rem;width:auto}
@@ -226,6 +233,11 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
  .deck{row-gap:.1rem;margin-block:.4rem}
  .tools{margin-bottom:0}
  .actions{margin-block:.3rem}
+}
+@media(max-width:370px){
+ .tools{font-size:.88rem}
+ .status{font-size:.76rem}
+ .parameter div{font-size:.92rem}
 }
 @media(max-width:355px){
  .info{font-size:.94rem;gap:.1rem}

@@ -4,7 +4,7 @@ const mobile = matchMedia('(max-width: 980px)')
 const panes = [...document.querySelectorAll('.window')]
 const tasks = [...document.querySelectorAll('.taskbar [data-open]')]
 const menu = id('menu')
-let anchor
+let anchor, panel
 
 function select(pane) {
   for (const item of panes) {
@@ -80,8 +80,9 @@ function setupWindow(pane) {
 function dismiss() {
   if (!anchor) return
   anchor.setAttribute('aria-expanded','false')
-  menu.hidden=true
-  menu.replaceChildren()
+  panel.hidden=true
+  if (panel===menu) menu.replaceChildren()
+  panel=null
   anchor=null
 }
 function popup(button,items) {
@@ -89,7 +90,14 @@ function popup(button,items) {
   dismiss()
   if (wasOpen) return
   anchor=button
+  panel=id(button.getAttribute('aria-controls'))
   button.setAttribute('aria-expanded','true')
+  panel.hidden=false
+  if (panel!==menu) {
+    const current=panel.querySelector('[aria-pressed=true]') || panel.firstElementChild
+    current?.focus({preventScroll:true})
+    return
+  }
   for (const [text,action,target] of items) {
     const item=document.createElement('button')
     item.textContent=text
@@ -102,8 +110,7 @@ function popup(button,items) {
     menu.append(item)
   }
   const rect=button.getBoundingClientRect()
-  menu.hidden=false
-  menu.style.minWidth=Math.max(150,rect.width)+'px'
+  menu.style.width=button.classList.contains('combo') ? rect.width+'px' : ''
   menu.style.left=Math.max(3,Math.min(rect.left,innerWidth-menu.offsetWidth-4))+'px'
   menu.style.top=Math.max(3,rect.bottom+menu.offsetHeight>innerHeight ? rect.top-menu.offsetHeight : rect.bottom)+'px'
   menu.querySelector('button:enabled')?.focus({preventScroll:true})
@@ -141,12 +148,20 @@ export function setupDesktop(trackOptions) {
   document.querySelectorAll('[data-click]').forEach(el=>el.onclick=click(el.dataset.click))
   document.querySelector('[data-preset]').onclick=presets
   document.querySelectorAll('[data-help]').forEach(el=>el.onclick=()=>id('help').showModal())
+  const presetButton=id('preset-button')
+  presetButton.onclick=()=>popup(presetButton)
+  id('preset-list').onclick=event=>{
+    if (!event.target.closest('button')) return
+    dismiss()
+    presetButton.focus({preventScroll:true})
+  }
   document.querySelectorAll('[data-menu]').forEach(el=>{
+    el.setAttribute('aria-controls',menu.id)
     el.setAttribute('aria-expanded','false')
     el.onclick=()=>popup(el,menus[el.dataset.menu] || trackOptions(el.dataset.menu))
   })
   const outside=event=>{
-    if (!menu.contains(event.target) && !anchor?.contains(event.target)) dismiss()
+    if (anchor && !panel.contains(event.target) && !anchor.contains(event.target)) dismiss()
   }
   document.addEventListener('pointerdown',outside)
   document.addEventListener('focusin',outside)
@@ -157,7 +172,8 @@ export function setupDesktop(trackOptions) {
       dismiss()
     } else if (['ArrowUp','ArrowDown'].includes(event.key)) {
       event.preventDefault()
-      const buttons=[...menu.querySelectorAll('button:enabled')]
+      const buttons=[...panel.querySelectorAll('button:enabled')]
+      if (!buttons.length) return
       const index=buttons.indexOf(document.activeElement)
       buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus()
     }

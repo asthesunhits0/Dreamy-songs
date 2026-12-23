@@ -354,24 +354,6 @@ seek.onpointermove = event => {
 }
 seek.onpointerleave = () => updateTime()
 
-const popovers = [['preset-button','preset-list']]
-function closeMenus(except) {
-  for (const [key,panel] of popovers) {
-    if (except && id(key).parentElement.contains(except)) continue
-    id(panel).hidden = true
-    id(key).setAttribute('aria-expanded','false')
-  }
-}
-for (const [key,panel] of popovers) {
-  id(key).onclick = () => {
-    const open = id(panel).hidden
-    closeMenus()
-    id(panel).hidden = !open
-    id(key).setAttribute('aria-expanded',String(open))
-  }
-}
-document.addEventListener('pointerdown',event => closeMenus(event.target))
-document.addEventListener('focusin',event => closeMenus(event.target))
 function fill(range) {
   const ratio = (Number(range.value)-Number(range.min))/(Number(range.max)-Number(range.min))
   range.style.setProperty('--fill',ratio*100+'%')
@@ -423,8 +405,6 @@ for (const preset of presets) {
     lastPreset = preset
     settings = {...preset,on:true}
     updateSettings()
-    closeMenus()
-    id('preset-button').focus({preventScroll:true})
   }
   id('preset-list').append(button)
 }
@@ -552,11 +532,6 @@ document.querySelectorAll('dialog').forEach(dialog => {
 })
 document.addEventListener('keydown',event => {
   if (event.altKey || event.metaKey || event.ctrlKey || $('dialog[open]')) return
-  if (event.key === 'Escape') {
-    for (const [key,panel] of popovers) if (!id(panel).hidden) id(key).focus()
-    closeMenus()
-    return
-  }
   if (event.code === 'Space' && !event.target.closest('button,a')) {
     event.preventDefault()
     if (!event.repeat) togglePlay()
