@@ -30,11 +30,13 @@ h1,h2,p{margin:0}
   background-position:calc(100% * var(--x) / (1672 - var(--w))) calc(100% * var(--y) / (941 - var(--h)));
   background-repeat:no-repeat;
 }
-.brand{--x:579;--y:31;--w:414;--h:114;width:20.7rem;clip-path:polygon(0 41%,31% 41%,31% 0,100% 0,100% 100%,0 100%);filter:url(#cut-blue) drop-shadow(.15rem .27rem 0 #003bdb)}
+.brand{width:20.7rem;display:flex;align-items:center;justify-content:space-between}
+.brand .sprite{--x:694;--y:31;--w:299;--h:114;width:72.2%;clip-path:polygon(0 0,100% 0,100% 100%,25% 100%,25% 85%,0 85%);filter:url(#cut-blue) drop-shadow(.15rem .27rem 0 #003bdb)}
+.cd-logo{display:inline-block;flex:none;aspect-ratio:1;width:1.5rem;background:center / contain no-repeat url("./favicon.svg?v=3")}
+.brand .cd-logo{width:24%;filter:drop-shadow(0 .13rem .1rem #04095299)}
 .artwork{--x:483;--y:252;--w:220;--h:214;width:100%;height:100%}
 .folder{--x:117;--y:474;--w:41;--h:33;clip-path:polygon(5% 16%,10% 16%,10% 4%,42% 4%,50% 21%,95% 21%,95% 95%,5% 95%)}
 .disc{--x:118;--y:330;--w:39;--h:41;clip-path:circle(46%)}
-.cloud{--x:581;--y:82;--w:110;--h:46;filter:url(#cut-blue)}
 .heart{--x:117;--y:381;--w:41;--h:36}
 .clock{--x:117;--y:424;--w:41;--h:39}
 .speaker{--x:942;--y:622;--w:40;--h:36;mix-blend-mode:darken}
@@ -55,7 +57,7 @@ main:has(.expanded) .window:not(.expanded){display:none}
 .expanded.player .deck{margin-top:clamp(.5rem,7vh,6rem)}
 .titlebar,.dialog-top{display:flex;align-items:center;gap:.4rem;height:1.8rem;padding:.15rem .21rem .15rem .4rem;color:white;background:var(--bar);font-size:1.08rem;font-weight:bold}
 .titlebar{cursor:move;touch-action:none}
-.titlebar .cloud{width:1.68em}
+.titlebar .cd-logo{filter:drop-shadow(0 0 1px white)}
 .win-actions{display:flex;margin-left:auto;gap:.12rem}
 .win-actions button,.dialog-top button{width:1.58rem;height:1.42rem;padding:0;color:black}
 .win-actions button:before{content:'';width:.8rem;height:.8rem}
@@ -154,7 +156,6 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
 .taskbar button[aria-pressed=true]{font-weight:bold}
 #start{min-width:0;font-style:italic;font-weight:900;padding-inline:.58rem;margin-right:.55rem;position:relative;text-shadow:.4px .4px}
 #start:after{content:'';height:90%;border-right:2px groove #eee;position:absolute;right:-.55rem}
-#start .cloud{filter:url(#cut-blue) drop-shadow(1px 1px black) drop-shadow(-1px -1px #021d6f)}
 #account{margin-left:auto;min-width:0}
 #account-name{max-width:10vw;overflow:hidden;text-overflow:ellipsis}
 .tray{box-shadow:inset 1px 1px #777,inset -1px -1px white;display:flex;gap:.6rem;align-items:center;padding:0 .6rem}

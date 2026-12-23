@@ -13,8 +13,8 @@
   <meta name="twitter:title" content="Drift">
   <meta name="description" content="Turn a song on your device into a dreamy mix. Slow it down, add reverb, echo and warmth, and download the result in your browser.">
   <meta name="theme-color" content="#1b1c53">
-  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=2">
-  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=2">
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48 64x64" href="/favicon.ico?v=3">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=3">
   <link rel="preload" as="image" href="./media/sprites.webp">
   <link rel="preload" as="font" type="font/woff2" href="./fonts/clock.woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
@@ -55,7 +55,7 @@
     </defs>
   </svg>
   <input type="file" hidden multiple id="files" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff,.webm">
-  <header><h1 class="brand sprite" aria-label="Drift"></h1></header>
+  <header><h1 class="brand" aria-label="Drift"><i class="cd-logo"></i><span class="sprite"></span></h1></header>
   <main>
     <section class="window side" id="library-window" aria-label="My Library">
       <div class="titlebar"><i class="sprite folder"></i>My Library</div>
@@ -71,7 +71,7 @@
       <div class="foot"><button data-click="library-button">Upload Song</button></div>
     </section>
     <section class="window player" id="player" aria-label="Music player">
-      <div class="titlebar"><i class="sprite cloud"></i>Drift CD Player</div>
+      <div class="titlebar"><i class="cd-logo"></i>Drift CD Player</div>
       <nav class="menu" aria-label="Player menu"><button data-menu="file">File</button><button data-menu="playback">Playback</button><button data-menu="library">Library</button><button data-help>Help</button></nav>
       <div class="deck">
         <div class="art inset">
@@ -152,7 +152,7 @@
     </section>
   </main>
   <nav class="taskbar" aria-label="Drift">
-    <button id="start" data-menu="view"><i class="sprite cloud"></i>Drift</button>
+    <button id="start" data-menu="view"><i class="cd-logo"></i>Drift</button>
     <button data-open="library-window"><i class="sprite folder"></i><span><span class="wide">My </span>Library</span></button>
     <button data-open="player" aria-pressed="true"><i class="sprite disc"></i><span><span class="wide">Drift CD </span>Player</span></button>
     <button data-open="queue-dialog" id="queue-button"><i class="sprite notes"></i><span><span class="wide">Play </span>Queue</span></button>
