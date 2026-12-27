@@ -1,5 +1,6 @@
 let partSize
 async function call(op,method='GET',{data,query={},signal,binary=false}={}) {
+  if (navigator.onLine===false) throw new Error('Your library needs internet. Use Add Song to play local files offline.')
   const params=new URLSearchParams({op,...query})
   const headers={'X-Drift':'1'}
   let body=data

@@ -57,7 +57,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
     if (!songs.length) {
       const note=document.createElement('p')
       note.className='library-empty'
-      note.textContent='Upload a song to play it here with your dream settings.'
+      note.textContent='Upload a song to play it here with your effects.'
       list.append(note)
     }
     for (const song of songs) {

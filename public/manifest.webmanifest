@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Drift",
+  "short_name": "Drift",
+  "description": "Play local songs, shape the sound and export your mix.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#112390",
+  "theme_color": "#112390",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    {"src": "/icons/cd-192.png", "type": "image/png", "sizes": "192x192"},
+    {"src": "/icons/cd-512.png", "type": "image/png", "sizes": "512x512"},
+    {"src": "/icons/maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable"}
+  ]
+}

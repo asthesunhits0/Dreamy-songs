@@ -128,6 +128,7 @@ export function setupDesktop(trackOptions) {
   const showPlayer=()=>openPane('player')
   const presets=()=>{
     showPlayer()
+    id('effects-tab').click()
     id('preset-button').focus()
     id('preset-button').click()
   }
@@ -141,19 +142,20 @@ export function setupDesktop(trackOptions) {
     playback:[control('Play / Pause','play'),control('Previous','previous'),control('Next','next'),control('Repeat Song','repeat'),reset],
     library:[library,queue,add],
     queue:[add,control('Repeat Song','repeat'),library],
-    edit:[['Dream Effects',presets],reset,['Mute / Unmute',click('mute')]],
-    view:[['My Library',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore]]
+    edit:[['Effects',presets],reset,['Mute / Unmute',click('mute')]],
+    view:[['My Library',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore],['Install Drift',()=>document.querySelector('[data-install]').click()]]
   }
   document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openPane(el.dataset.open))
   document.querySelectorAll('[data-click]').forEach(el=>el.onclick=click(el.dataset.click))
   document.querySelector('[data-preset]').onclick=presets
   document.querySelectorAll('[data-help]').forEach(el=>el.onclick=()=>id('help').showModal())
-  const presetButton=id('preset-button')
-  presetButton.onclick=()=>popup(presetButton)
-  id('preset-list').onclick=event=>{
-    if (!event.target.closest('button')) return
-    dismiss()
-    presetButton.focus({preventScroll:true})
+  for (const button of document.querySelectorAll('.presets .combo')) {
+    button.onclick=()=>popup(button)
+    id(button.getAttribute('aria-controls')).onclick=event=>{
+      if (!event.target.closest('button')) return
+      dismiss()
+      button.focus({preventScroll:true})
+    }
   }
   document.querySelectorAll('[data-menu]').forEach(el=>{
     el.setAttribute('aria-controls',menu.id)

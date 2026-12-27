@@ -1,3 +1,5 @@
+import {bands, curves} from './effects.js'
+import {spinDisc} from './app.js'
 import {openPane, setupDesktop} from './desktop.js'
 import {setupLibrary} from './library.js'
 import {songFile} from './library-api.js'
@@ -32,8 +34,9 @@ const presets = [
   {name:'Sunlit',icon:'warmth',speed:96,reverb:28,echo:12,warmth:46},
   {name:'Deep space',icon:'echo',speed:72,reverb:80,echo:52,warmth:24}
 ]
-const params = ['speed','reverb','echo','warmth']
-let settings = {...presets[0],on:true}
+for (const preset of presets) Object.assign(preset,{vinyl:0,boost:0})
+const params = ['speed','reverb','echo','warmth','vinyl','boost']
+const settings = {...presets[0],on:true,eqOn:true,eq:[...curves.Flat]}
 let lastPreset = presets[0]
 const engine = new Player(settings, ended)
 const queue = []
@@ -62,10 +65,22 @@ function tick() {
   updateTime()
   if (engine.playing) frame = requestAnimationFrame(tick)
 }
+function syncPosition() {
+  const session = navigator.mediaSession
+  if (!session?.setPositionState) return
+  try {
+    if (!engine.buffer) {
+      session.metadata = null
+      session.setPositionState()
+    } else session.setPositionState({duration:engine.buffer.duration,position:engine.position,playbackRate:engine.rate})
+  } catch { /* Some browsers only support metadata. */ }
+}
 function setPlaybackUI() {
   cancelAnimationFrame(frame)
   const playing = engine.playing
   document.body.classList.toggle('playing', playing)
+  document.body.classList.toggle('has-track', !!engine.buffer)
+  spinDisc(playing)
   icon(play, playing && compact.matches ? 'pause':'play')
   id('play-state').textContent = pending ? 'Loading…' : !queue.length ? 'Add a song to start' : playing ? 'Playing' :
     engine.position && engine.position < engine.buffer.duration ? 'Paused' : 'Ready'
@@ -73,7 +88,10 @@ function setPlaybackUI() {
   id('export').disabled = !engine.buffer || !!pending
   $('[data-click="export"]').disabled = id('export').disabled
   seek.disabled = !engine.buffer
-  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = !engine.buffer ? 'none' : playing ? 'playing':'paused'
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.playbackState = !engine.buffer ? 'none' : playing ? 'playing':'paused'
+    syncPosition()
+  }
   showTracks()
   tick()
 }
@@ -285,7 +303,10 @@ function addFiles(files) {
   if (songs.length > 1) notify(songs.length+' songs added to your queue')
 }
 
-document.querySelectorAll('.add-song').forEach(button => button.onclick = () => id('files').click())
+document.querySelectorAll('.add-song').forEach(button => button.onclick = () => {
+  unlock()
+  id('files').click()
+})
 id('files').onchange = event => {
   if (event.target.files.length) addFiles(event.target.files)
   event.target.value = ''
@@ -375,7 +396,78 @@ id('mute').onclick = () => {
 }
 updateVolume()
 
+const tabs = [...document.querySelectorAll('.tabs button')]
+for (const tab of tabs) {
+  tab.onclick = () => {
+    for (const item of tabs) {
+      const selected = item === tab
+      item.setAttribute('aria-selected',String(selected))
+      item.tabIndex = selected ? 0 : -1
+      id(item.getAttribute('aria-controls')).hidden = !selected
+    }
+  }
+  tab.onkeydown = event => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const next = event.key==='Home' ? tabs[0] : event.key==='End' ? tabs[1] : tabs.find(item=>item!==tab)
+    next.focus()
+    next.click()
+  }
+}
+
+const eqControls = bands.map((frequency,index) => {
+  const label = document.createElement('label')
+  const hz = frequency < 1000 ? frequency+' Hz' : frequency/1000+' kHz'
+  label.innerHTML = '<output></output><input type="range" min="-12" max="12" step="1" value="0" aria-orientation="vertical"><span>'+hz+'</span>'
+  const control = label.querySelector('input')
+  control.id = 'band-'+frequency
+  control.setAttribute('aria-label',hz)
+  label.firstElementChild.setAttribute('for',control.id)
+  control.oninput = () => {
+    settings.eq[index] = Number(control.value)
+    settings.eqOn = true
+    updateSettings()
+  }
+  $('.equalizer').append(label)
+  return control
+})
+function updateEqualizer() {
+  id('eq-enable').setAttribute('aria-checked',String(settings.eqOn))
+  const name = Object.keys(curves).find(key => curves[key].every((v,i)=>settings.eq[i]===v)) || 'Custom'
+  id('eq-name').textContent = name
+  for (const item of id('eq-list').children) {
+    const selected = item.textContent === name
+    item.setAttribute('aria-pressed',String(selected))
+    item.lastElementChild.style.visibility = selected ? 'visible' : 'hidden'
+  }
+  eqControls.forEach((control,i) => {
+    const value = settings.eq[i]
+    const text = (value > 0 ? '+' : '') + value + ' dB'
+    control.value = value
+    control.setAttribute('aria-valuetext',text)
+    control.previousElementSibling.textContent = text
+  })
+}
+function applyCurve(name) {
+  settings.eq = [...curves[name]]
+  settings.eqOn = true
+  updateSettings()
+}
+for (const name of Object.keys(curves)) {
+  const option = document.createElement('button')
+  option.innerHTML = name + svg('check')
+  option.onclick = () => applyCurve(name)
+  id('eq-list').append(option)
+}
+id('eq-reset').onclick = () => applyCurve('Flat')
+id('eq-enable').onclick = () => {
+  settings.eqOn = !settings.eqOn
+  updateSettings()
+}
+
 function updateSettings() {
+  updateEqualizer()
   document.body.classList.toggle('bypass',!settings.on)
   id('dream').setAttribute('aria-checked',String(settings.on))
   for (const key of params) {
@@ -396,6 +488,7 @@ function updateSettings() {
   })
   showDurations()
   engine.update(settings)
+  syncPosition()
   updateTime()
 }
 for (const preset of presets) {
@@ -403,7 +496,7 @@ for (const preset of presets) {
   button.innerHTML = svg(preset.icon) + preset.name + svg('check')
   button.onclick = () => {
     lastPreset = preset
-    settings = {...preset,on:true}
+    Object.assign(settings,preset,{on:true})
     updateSettings()
   }
   id('preset-list').append(button)
@@ -418,10 +511,10 @@ for (const key of params) {
 id('dream').onclick = () => {
   settings.on = !settings.on
   updateSettings()
-  notify(settings.on?'Dream mode on':'Playing at original speed without effects')
+  notify(settings.on?'Effects on':'Effects off · Original speed')
 }
 id('reset').onclick = () => {
-  settings = {...lastPreset,on:true}
+  Object.assign(settings,lastPreset,{on:true})
   updateSettings()
   notify('Restored '+lastPreset.name+' settings')
 }
@@ -452,9 +545,8 @@ function presentFormat() {
   const bytes = {mp3:seconds*40000, m4a:seconds*32000, wav:length*4+44}[format]
   const size = bytes ? ' · ≈ '+exportSize(bytes) : ''
   $('#export-summary p').textContent = mode+' · '+time(seconds)+size
-  exportInfo.textContent = settings.on
-    ? 'Includes your current dream effects. Audio stays on this device.'
-    : 'Dream mode is off. Exports at original speed without effects.'
+  const applied = [settings.on && 'effects', settings.eqOn && 'equalizer'].filter(Boolean)
+  exportInfo.textContent = (applied.length ? 'Includes your '+applied.join(' and ')+'.' : 'Original speed with both panels off.')+' Audio stays on this device.'
   render.querySelector('span').textContent = 'Download '+format.toUpperCase()
   render.hidden = false
   save.hidden = progress.hidden = true
@@ -464,7 +556,7 @@ formats.onchange = presentFormat
 id('export').onclick = () => {
   if (!active || !engine.buffer) return
   snapshot = {
-    track:active, buffer:engine.buffer, settings:{...settings},
+    track:active, buffer:engine.buffer, settings:{...settings,eq:[...settings.eq]},
     length:exportLength(engine.buffer,settings),
     mode:settings.on ? id('preset-name').textContent : 'Original speed'
   }
@@ -543,7 +635,10 @@ document.addEventListener('keydown',event => {
   }
 })
 if ('mediaSession' in navigator) {
-  const actions = {play:() => !engine.playing && togglePlay(),pause:() => engine.playing && togglePlay(),nexttrack:()=>skip(1),previoustrack:()=>skip(-1)}
+  const actions = {play:() => !engine.playing && togglePlay(),pause:() => engine.playing && togglePlay(),nexttrack:()=>skip(1),previoustrack:()=>skip(-1),
+    seekto:({seekTime})=>{if (engine.buffer) {engine.seek(seekTime);setPlaybackUI()}},
+    seekbackward:({seekOffset})=>nudge(-(seekOffset || 5)),seekforward:({seekOffset})=>nudge(seekOffset || 5),
+    stop:()=>id('stop').click()}
   for (const [name,action] of Object.entries(actions)) {
     try { navigator.mediaSession.setActionHandler(name,action) } catch { /* optional media key */ }
   }

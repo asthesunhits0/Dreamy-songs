@@ -1,3 +1,4 @@
+import {bands, ceiling, vinylSurface} from './effects.js'
 // The transport uses source seconds internally, even when the listener changes speed.
 const RATE = 44100
 const ROOM = 3.7
@@ -72,7 +73,29 @@ function createMix(ctx, settings, target) {
   delayTone.connect(delayLevel).connect(sum)
   delayLevel.connect(highCut)
   treble.connect(highCut).connect(space).connect(wet).connect(sum)
-  sum.connect(limiter).connect(output).connect(target)
+  const noise = ctx.createBufferSource()
+  noise.buffer = vinylSurface(ctx)
+  noise.loop = true
+  const surfaceLevel = ctx.createGain()
+  noise.connect(surfaceLevel).connect(sum)
+  const boost = node('lowshelf', 125)
+  const eq = bands.map((hz,i) => node(i===0?'lowshelf':i===bands.length-1?'highshelf':'peaking', hz, .95))
+  const headroom = ctx.createGain()
+  const safety = ctx.createWaveShaper()
+  safety.curve = ceiling
+  const attenuate = ctx.createGain()
+  attenuate.gain.value = .25
+  let last = sum.connect(boost)
+  for (const filter of eq) last = last.connect(filter)
+  last.connect(headroom).connect(limiter).connect(attenuate).connect(safety).connect(output).connect(target)
+
+  function startSurface(offset=0, seconds) {
+    noise.start(ctx.currentTime, offset % noise.buffer.duration)
+    if (seconds !== undefined) noise.stop(ctx.currentTime + seconds)
+  }
+  function stopSurface() {
+    noise.stop(ctx.currentTime)
+  }
   function update(s, immediate = false) {
     const set = (param, value) => {
       if (immediate) param.value = value
@@ -82,6 +105,13 @@ function createMix(ctx, settings, target) {
     const ambience = s.on ? s.reverb / 100 : 0
     const repeats = s.on ? s.echo / 100 : 0
     const trim = 1 / (1 + .44 * ambience + .25 * repeats + .08 * warmth)
+    const addedBass = s.on ? (s.boost || 0) * .12 : 0
+    const gains = eq.map((filter,i) => s.eqOn ? s.eq[i] : 0)
+    const peakGain = Math.max(0, addedBass, addedBass + gains[0], ...gains)
+    set(headroom.gain, 10 ** (-peakGain * .42 / 20))
+    set(surfaceLevel.gain, s.on ? (s.vinyl || 0) / 100 : 0)
+    set(boost.gain, addedBass)
+    eq.forEach((filter,i) => set(filter.gain, gains[i]))
     set(bass.gain, warmth * 3.2)
     set(treble.gain, -warmth * 10)
     set(dry.gain, (1 - .30 * ambience) * trim)
@@ -92,12 +122,14 @@ function createMix(ctx, settings, target) {
   update(settings, true)
   function dispose() {
     // Break the feedback cycle when the transport seeks or replaces this song.
+    stopSurface()
+    noise.disconnect()
     feedback.disconnect()
     input.disconnect()
     output.disconnect()
     space.disconnect()
   }
-  return {input, output, update, dispose}
+  return {input, output, update, dispose, startSurface, stopSurface}
 }
 
 export class Player {
@@ -110,6 +142,8 @@ export class Player {
   }
   async unlock() {
     if (!this.ctx) {
+      // Start Web Audio in the original user gesture, including on iOS.
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch {}
       this.ctx = new Live()
       this.master = this.ctx.createGain()
       this.master.gain.value = this.volume
@@ -156,6 +190,7 @@ export class Player {
     mix.output.gain.linearRampToValueAtTime(1, this.startedAt + .012)
     source.onended = () => {
       if (this.source !== source) return
+      mix.stopSurface()
       this.source = null
       this.offset = this.buffer.duration
       setTimeout(() => {
@@ -164,6 +199,7 @@ export class Player {
       this.onEnded()
     }
     source.start(this.startedAt, this.offset)
+    mix.startSurface(this.offset / this.rate)
   }
   pause() {
     this.offset = this.position
@@ -216,6 +252,7 @@ export async function renderSong(buffer, settings, signal, progress, format='wav
   source.playbackRate.value = speed(settings)
   source.connect(mix.input)
   source.start()
+  mix.startSurface(0,buffer.duration / speed(settings))
   const timer = setInterval(() => progress(Math.min(1, ctx.currentTime * RATE / length) * renderShare), 100)
   const abort = () => {
     source.disconnect()

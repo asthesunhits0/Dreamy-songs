@@ -12,9 +12,13 @@
   <link rel="canonical" href="https://drift-noch.vercel.app/">
   <meta name="twitter:title" content="Drift">
   <meta name="description" content="Turn a song on your device into a dreamy mix. Slow it down, add reverb, echo and warmth, and download the result in your browser.">
-  <meta name="theme-color" content="#1b1c53">
+  <meta name="theme-color" content="#112390">
   <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48 64x64" href="/favicon.ico?v=3">
-  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=3">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link id="tab-disc" rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=3">
   <link rel="preload" as="image" href="./media/sprites.webp">
   <link rel="preload" as="font" type="font/woff2" href="./fonts/vcr-osd-mono.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="./fonts/clock.woff2" crossorigin>
@@ -57,17 +61,19 @@
   </svg>
   <input type="file" hidden multiple id="files" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff,.webm">
   <header><h1 class="brand" aria-label="Drift"><i class="cd-logo"></i><span class="sprite"></span></h1></header>
+  <div id="splash" aria-hidden="true"><div class="brand"><i class="cd-logo"></i><span class="sprite"></span></div></div>
   <main>
     <section class="window side" id="library-window" aria-label="My Library">
       <div class="titlebar"><i class="sprite folder"></i>My Library</div>
       <nav class="menu" aria-label="Library menu"><button data-menu="file">File</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-help>Help</button></nav>
       <div class="pane shortcuts">
         <button data-click="library-button"><i class="sprite disc"></i>All Songs</button>
-        <button data-preset><i class="sprite heart"></i>Dream Effects</button>
+        <button data-preset><i class="sprite heart"></i>Effects</button>
         <button data-open="queue-dialog"><i class="sprite clock"></i>Play Queue</button>
         <button class="add-song"><i class="sprite folder"></i>Add Song</button>
         <button data-click="export"><i class="sprite folder"></i>Export Mix</button>
         <button data-click="library-button"><i class="sprite folder"></i>My Account</button>
+        <button data-install><i class="cd-logo"></i>Install Drift</button>
       </div>
       <div class="foot"><button data-click="library-button">Upload Song</button></div>
     </section>
@@ -98,37 +104,63 @@
           <button id="next" title="Next song" aria-label="Next song"><svg><use href="#i-back"/></svg></button>
         </div>
       </div>
-      <fieldset class="mixer">
-        <legend>Dream Effects</legend>
-        <div class="tools">
-          <button id="dream" role="switch" aria-checked="true" aria-label="Dream mode"><span class="inset"></span>Enabled</button>
-          <div class="presets">
-            <button class="combo" id="preset-button" aria-haspopup="true" aria-expanded="false" aria-controls="preset-list" title="Choose a preset">
-              <svg><use href="#i-cloud"/></svg><span id="preset-name">Daydream</span>
-            </button>
-            <div id="preset-list" class="popover" hidden></div>
+      <div class="mixer">
+        <div class="tabs" role="tablist" aria-label="Sound controls">
+          <button role="tab" id="effects-tab" aria-selected="true" aria-controls="effects-panel">Effects</button>
+          <button role="tab" id="eq-tab" aria-selected="false" tabindex="-1" aria-controls="eq-panel">Equalizer</button>
+        </div>
+        <div class="mix-panel" id="effects-panel" role="tabpanel" aria-labelledby="effects-tab">
+          <div class="tools">
+            <button id="dream" role="switch" aria-checked="true" aria-label="Enable effects" class="enable"><span class="inset"></span>Enabled</button>
+            <div class="presets">
+              <button class="combo" id="preset-button" aria-haspopup="true" aria-expanded="false" aria-controls="preset-list" title="Choose a preset">
+                <svg><use href="#i-cloud"/></svg><span id="preset-name">Daydream</span>
+              </button>
+              <div id="preset-list" class="popover" hidden></div>
+            </div>
+            <button class="reset" id="reset" title="Reset effects">Reset</button>
           </div>
-          <button id="reset" aria-label="Reset effects" title="Reset effects"><svg><use href="#i-reset"/></svg></button>
+          <div class="parameters">
+            <div class="parameter">
+              <div><svg><use href="#i-speed"/></svg><label for="speed">Speed</label><output for="speed">0.88×</output></div>
+              <input type="range" min="50" max="150" value="88" id="speed">
+            </div>
+            <div class="parameter">
+              <div><svg><use href="#i-reverb"/></svg><label for="reverb">Reverb</label><output for="reverb">45%</output></div>
+              <input type="range" min="0" max="100" value="45" id="reverb">
+            </div>
+            <div class="parameter">
+              <div><svg><use href="#i-echo"/></svg><label for="echo">Echo</label><output for="echo">20%</output></div>
+              <input type="range" min="0" max="100" value="20" id="echo">
+            </div>
+            <div class="parameter">
+              <div><svg><use href="#i-warmth"/></svg><label for="warmth">Warmth</label><output for="warmth">35%</output></div>
+              <input type="range" min="0" max="100" value="35" id="warmth">
+            </div>
+            <div class="parameter">
+              <div><label for="vinyl">Vinyl Noise</label><output for="vinyl">0%</output></div>
+              <input type="range" min="0" max="100" value="0" id="vinyl">
+            </div>
+            <div class="parameter">
+              <div><label for="boost">Bass Boost</label><output for="boost">0%</output></div>
+              <input type="range" min="0" max="100" value="0" id="boost">
+            </div>
+          </div>
         </div>
-      <div class="parameters">
-        <div class="parameter">
-          <div><svg><use href="#i-speed"/></svg><label for="speed">Speed</label><output for="speed">0.88×</output></div>
-          <input type="range" min="50" max="150" value="88" id="speed">
-        </div>
-        <div class="parameter">
-          <div><svg><use href="#i-reverb"/></svg><label for="reverb">Reverb</label><output for="reverb">45%</output></div>
-          <input type="range" min="0" max="100" value="45" id="reverb">
-        </div>
-        <div class="parameter">
-          <div><svg><use href="#i-echo"/></svg><label for="echo">Echo</label><output for="echo">20%</output></div>
-          <input type="range" min="0" max="100" value="20" id="echo">
-        </div>
-        <div class="parameter">
-          <div><svg><use href="#i-warmth"/></svg><label for="warmth">Warmth</label><output for="warmth">35%</output></div>
-          <input type="range" min="0" max="100" value="35" id="warmth">
+        <div class="mix-panel" id="eq-panel" role="tabpanel" aria-labelledby="eq-tab" hidden>
+          <div class="tools">
+            <button class="enable" id="eq-enable" role="switch" aria-checked="true" aria-label="Enable equalizer"><span class="inset"></span>Enabled</button>
+            <div class="presets">
+              <button class="combo" id="eq-button" aria-expanded="false" aria-controls="eq-list" title="Choose equalizer preset"><span id="eq-name">Flat</span></button>
+              <div id="eq-list" class="popover" hidden></div>
+            </div>
+            <button class="reset" id="eq-reset" title="Reset equalizer">Reset</button>
+          </div>
+          <div class="equalizer">
+            <div class="scale" aria-hidden="true"><span>+12 dB</span><span>0 dB</span><span>−12 dB</span></div>
+          </div>
         </div>
       </div>
-      </fieldset>
       <div class="actions">
         <button class="add-song" id="add"><i class="sprite folder"></i>Add Song</button>
         <button id="library-button" aria-haspopup="dialog" title="Library and account">Library</button>
@@ -160,11 +192,18 @@
     <div class="tray"><button data-click="mute" title="Mute or unmute" aria-label="Mute or unmute"><i class="sprite speaker"></i></button><time id="clock"></time></div>
   </nav>
   <div id="menu" class="popover" hidden></div>
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <div class="dialog-top"><h2 id="install-title">Install Drift</h2><button data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+    <p id="install-guide"></p>
+    <p>Once ready, use Add Song to play and export local files offline. Your account and cloud library need an internet connection.</p>
+    <p role="status" id="offline-status">Preparing offline files…</p>
+    <button hidden id="install-confirm">Install Drift</button>
+  </dialog>
   <dialog id="help" aria-labelledby="help-title">
     <div class="dialog-top"><h2 id="help-title">Drift Help</h2><button data-close aria-label="Close help"><svg><use href="#i-x"/></svg></button></div>
     <p><b>Add Song</b> opens audio on this device. Drop files onto the player or select them from your device.</p>
     <p><b>Library</b> lets you sign in and upload songs to your private account.</p>
-    <p><b>Dream Effects</b> changes the sound as you listen. Choose a preset or move the sliders, then use <b>Export</b> to download the mix.</p>
+    <p><b>Effects</b> adjusts speed, ambience, vinyl noise and bass. Use <b>Equalizer</b> to shape five frequency bands independently. <b>Export</b> saves both enabled panels in your mix.</p>
     <p>Press Space to play or pause and the arrow keys to skip five seconds.</p>
   </dialog>
   <dialog id="library-dialog" aria-labelledby="library-title">

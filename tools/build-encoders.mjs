@@ -2,7 +2,8 @@ import { build } from 'esbuild'
 import { readFile, writeFile } from 'node:fs/promises'
 
 const outdir = 'public/encoders'
-await build({
+const bundles = await build({
+  metafile:true,
   entryPoints:['src/encode.js'], outdir, bundle:true, format:'esm', splitting:true,
   target:'es2020', minify:true, legalComments:'eof', logLevel:'info'
 })
@@ -21,3 +22,21 @@ for (const [name,files] of Object.entries({
   for (const file of files) notices.push(await readFile(dir+file,'utf8'))
 }
 await writeFile(outdir+'/LICENSES.txt',notices.join('\n\n'))
+
+// Version the entire offline shell together, including lazy export codecs.
+// Old tabs keep their matching assets until the updated worker activates.
+import {createHash} from 'node:crypto'
+import {readdir} from 'node:fs/promises'
+const assets = [
+  '/', '/manifest.webmanifest', '/favicon.ico', '/favicon.svg',
+  ...(await readdir('public')).filter(f=>/\.(js|css)$/.test(f) && f!=='sw.js').map(f=>'/'+f),
+  '/fonts/clock.woff2', '/fonts/vcr-osd-mono.woff2',
+  ...(await readdir('public/icons')).map(f=>'/icons/'+f),
+  ...(await readdir('public/media')).filter(f=>f.endsWith('.webp')).map(f=>'/media/'+f),
+  ...Object.keys(bundles.metafile.outputs).map(f=>f.slice('public'.length))
+].sort()
+const worker = await readFile('src/sw.js','utf8')
+const hash = createHash('sha256').update(worker)
+for (const path of assets) hash.update(path).update(await readFile('public'+(path==='/'?'/index.html':path)))
+const version = hash.digest('hex').slice(0,16)
+await writeFile('public/sw.js', "const CACHE='drift-shell-"+version+"'\nconst ASSETS="+JSON.stringify(assets)+"\n"+worker)

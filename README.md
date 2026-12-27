@@ -1,8 +1,12 @@
 # Drift
 
-[Open Drift](https://drift-noch.vercel.app) and choose **Add song** to open music on your device. Adjust speed, reverb, echo and warmth, then choose **Export** and download an MP3 (320 kbps), M4A (AAC targeting 256 kbps), FLAC (lossless 16-bit) or WAV (16-bit PCM). All four use stereo audio at 44.1 kHz with the current effects. The browser loads the selected encoder on demand. The Web Audio player works without signing in. Local songs stay in the browser.
+[Open Drift](https://drift-noch.vercel.app) and choose **Add song** to open music on your device. Adjust speed, reverb, echo, warmth, vinyl noise and bass boost in **Effects**. Set the five bands in **Equalizer**, then choose **Export** and download an MP3 (320 kbps), M4A (AAC targeting 256 kbps), FLAC (lossless 16-bit) or WAV (16-bit PCM). All four use stereo audio at 44.1 kHz with the current effects. The browser loads the selected encoder on demand. The Web Audio player works without signing in. Local songs stay in the browser.
 
 **Library** lets you register with a username and password, sign in from another device, upload songs, play them, queue them and delete them. Only songs explicitly uploaded through Library go to the server.
+
+## Install Drift
+
+Open **My Library → Install Drift** for device-specific instructions. On iPhone or iPad, use Safari → Share → Add to Home Screen. Launch the installed app online once and wait for “Ready for offline playback” before disconnecting. Reopen local files with **Add Song**. The offline cache includes the interface and all four encoders. It excludes accounts, uploads and library requests. Close all Drift windows to activate a waiting update.
 
 ## Run locally
 
@@ -18,7 +22,7 @@ Open [127.0.0.1:3000](http://127.0.0.1:3000). The development server keeps test 
 
 ## Deploy with Vercel
 
-The linked GitHub project builds from `main`. Vercel serves `public/` and runs `api/drift.js` as a Node.js function. `npm run build` bundles the audio encoders and their license notices into `public/encoders/`. Vercel and `npm run dev` run this step automatically.
+The linked GitHub project builds from `main`. Vercel serves `public/` and runs `api/drift.js` as a Node.js function. `npm run build` bundles the audio encoders and their license notices into `public/encoders/` and generates a versioned `public/sw.js` for offline use. Vercel and `npm run dev` run this step automatically.
 
 1. In the Vercel project, open **Storage** and connect a dedicated Neon Postgres database to **Production**. Keep the default variable names. Give preview deployments a separate test database if needed.
 2. Redeploy after connecting Neon. The function uses the server-only `DATABASE_URL` or `POSTGRES_URL` variable. Keep connection strings out of Git and browser code.
