@@ -133,7 +133,8 @@ function createMix(ctx, settings, target) {
 }
 
 export class Player {
-  constructor(settings, onEnded) {
+  constructor(settings, onEnded, onState = () => {}) {
+    this.onState = onState
     this.settings = settings
     this.onEnded = onEnded
     this.offset = 0
@@ -148,8 +149,115 @@ export class Player {
       this.master = this.ctx.createGain()
       this.master.gain.value = this.volume
       this.master.connect(this.ctx.destination)
+      // A real song in a persistent media element gives mobile browsers a
+      // native playback session. Its only audio output is the existing mixer.
+      if (navigator.maxTouchPoints || /Android|iPhone|iPad|iPod/.test(navigator.userAgent)) {
+        this.setupMedia()
+      }
     }
     if (this.ctx.state !== 'running') await this.ctx.resume()
+  }
+  setupMedia() {
+    const media = new Audio()
+    media.preload = 'auto'
+    media.playsInline = true
+    try {
+      this.mediaNode = this.ctx.createMediaElementSource(media)
+    } catch { return } // Keep buffer playback on unsupported engines.
+    this.media = media
+    // Chromium can pause media as part of freezing a background page.
+    // Resume only that exact playback, never a manual pause or a new track.
+    let frozenMix
+    document.addEventListener('freeze', () => {
+      frozenMix = this.source === media && !media.paused ? this.mix : null
+    })
+    document.addEventListener('resume', () => {
+      const resume = frozenMix && frozenMix === this.mix && this.source === media
+      frozenMix = null
+      if (!resume || media.ended || media.error) return
+      if (media.paused) this.startMedia(this.mix)
+      this.resumeContext()
+    })
+    media.onpause = () => {
+      if (frozenMix && frozenMix === this.mix) return
+      if (this.source !== media || !media.paused || media.ended || media.error) return
+      this.pause()
+      this.onState()
+    }
+    media.onplay = () => {
+      if (media.paused || !this.mediaURL) return
+      // Some lock screens resume the element directly.
+      if (!this.playing && this.buffer) {
+        this.play()
+        this.onState()
+      }
+      this.resumeContext()
+    }
+    media.onended = () => {
+      if (this.source === media && media.ended) this.finish(this.mix)
+    }
+    media.onerror = () => {
+      if (this.source === media && media.error) this.fallback(this.mix)
+    }
+    // A phone call or a change of audio route can interrupt the context
+    // while the OS still reports the media element as playing.
+    this.ctx.onstatechange = () => {
+      if (this.ctx.state === 'interrupted' || this.ctx.state === 'suspended') this.resumeContext()
+    }
+    document.addEventListener('visibilitychange', () => {
+      this.resumeContext()
+      if (!document.hidden) this.hiddenFallback = false
+      else if (this.source === media) this.checkProgress(this.mix)
+    })
+    window.addEventListener('pageshow', () => this.resumeContext())
+  }
+  checkProgress(mix) {
+    // After an Android tab freeze, play() can remain pending indefinitely
+    // even though paused is false. Check the actual media clock, not the UI
+    // animation (which is suspended in the background).
+    const position = this.media.currentTime
+    clearTimeout(this.stallCheck)
+    this.stallCheck = setTimeout(() => {
+      if (this.mix !== mix || this.media.paused || this.media.ended) return
+      if (this.media.currentTime === position && this.ctx.state === 'running') {
+        this.fallback(mix)
+      } else if (document.hidden) {
+        this.checkProgress(mix)
+      }
+    }, 2500)
+  }
+  startMedia(mix) {
+    if (document.hidden) this.checkProgress(mix)
+    this.media.play().catch(error => {
+      // A delayed rejection from a seek or a system pause must never restart playback.
+      if (this.mix !== mix) return
+      if (error.name === 'AbortError') {
+        this.pause()
+        this.onState()
+      } else this.fallback(mix)
+    })
+  }
+  resumeContext() {
+    if (this.source === this.media && !this.media.paused && this.ctx.state !== 'running' && !this.resuming) {
+      this.resuming = this.ctx.resume().catch(()=>{}).finally(()=>{ this.resuming = null })
+    }
+  }
+  releaseMedia() {
+    if (!this.mediaURL) return
+    this.media.removeAttribute('src')
+    this.media.load()
+    URL.revokeObjectURL(this.mediaURL)
+    this.mediaURL = null
+  }
+  fallback(mix) {
+    if (this.mix !== mix || this.source !== this.media) return
+    // Once the browser has blocked native playback in the background, keep
+    // the queue moving without a fresh stall on each track or seek.
+    this.hiddenFallback = document.hidden
+    this.pause()
+    this.releaseMedia()
+    this.play(true)
+    this.onState()
   }
   setVolume(value) {
     this.volume = value
@@ -158,10 +266,15 @@ export class Player {
   get playing() { return !!this.source }
   get position() {
     if (!this.playing) return this.offset
+    if (this.source === this.media) return Math.min(this.buffer.duration,this.media.currentTime)
     return Math.min(this.buffer.duration, this.offset + Math.max(0, this.ctx.currentTime - this.startedAt) * this.rate)
   }
-  load(buffer) {
+  load(buffer, file) {
     this.pause()
+    if (this.buffer !== buffer) {
+      this.releaseMedia()
+      this.file = file
+    }
     this.buffer = buffer
     this.offset = 0
   }
@@ -171,37 +284,59 @@ export class Player {
     this.rate = speed(settings)
     if (this.playing) {
       this.startedAt = this.ctx.currentTime
-      this.source.playbackRate.setValueAtTime(this.rate, this.startedAt)
+      if (this.source === this.media) this.media.playbackRate = this.rate
+      else this.source.playbackRate.setValueAtTime(this.rate, this.startedAt)
       this.mix.update(settings)
     }
   }
-  play() {
+  play(useBuffer = false) {
     if (this.playing || !this.buffer) return
     if (this.mix) this.pause()
     if (this.offset >= this.buffer.duration) this.offset = 0
     const ctx = this.ctx
     const mix = this.mix = createMix(ctx, this.settings, this.master)
-    const source = this.source = ctx.createBufferSource()
-    source.buffer = this.buffer
-    source.playbackRate.value = this.rate
-    source.connect(mix.input)
     this.startedAt = ctx.currentTime
     mix.output.gain.setValueAtTime(0, this.startedAt)
     mix.output.gain.linearRampToValueAtTime(1, this.startedAt + .012)
-    source.onended = () => {
-      if (this.source !== source) return
-      mix.stopSurface()
-      this.source = null
-      this.offset = this.buffer.duration
-      setTimeout(() => {
-        if (this.mix === mix && !this.playing) this.pause()
-      }, 4700)
-      this.onEnded()
+    if (!useBuffer && !this.hiddenFallback && this.media && this.file) {
+      const media = this.source = this.media
+      if (!this.mediaURL) {
+        this.mediaURL = URL.createObjectURL(this.file)
+        media.src = this.mediaURL
+      }
+      // Match AudioBufferSourceNode speed and pitch, including slowed presets.
+      media.preservesPitch = false
+      if ('webkitPreservesPitch' in media) media.webkitPreservesPitch = false
+      media.defaultPlaybackRate = media.playbackRate = this.rate
+      media.currentTime = this.offset
+      this.mediaNode.connect(mix.input)
+      mix.startSurface(this.offset / this.rate)
+      this.startMedia(mix)
+    } else {
+      const source = this.source = ctx.createBufferSource()
+      source.buffer = this.buffer
+      source.playbackRate.value = this.rate
+      source.connect(mix.input)
+      source.onended = () => {
+        if (this.source === source) this.finish(mix)
+      }
+      source.start(this.startedAt, this.offset)
+      mix.startSurface(this.offset / this.rate)
     }
-    source.start(this.startedAt, this.offset)
-    mix.startSurface(this.offset / this.rate)
+  }
+  finish(mix) {
+    clearTimeout(this.stallCheck)
+    if (this.source === this.media) this.mediaNode.disconnect()
+    mix.stopSurface()
+    this.source = null
+    this.offset = this.buffer.duration
+    setTimeout(() => {
+      if (this.mix === mix && !this.playing) this.pause()
+    }, 4700)
+    this.onEnded()
   }
   pause() {
+    clearTimeout(this.stallCheck)
     this.offset = this.position
     const source = this.source
     this.source = null
@@ -211,7 +346,10 @@ export class Player {
     const t = this.ctx.currentTime
     mix.output.gain.cancelScheduledValues(t)
     mix.output.gain.setTargetAtTime(0, t, .006)
-    if (source) {
+    if (source && source === this.media) {
+      source.pause()
+      this.mediaNode.disconnect()
+    } else if (source) {
       source.onended = null
       source.stop(t + .04)
     }

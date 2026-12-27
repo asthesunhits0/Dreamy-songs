@@ -1,3 +1,4 @@
+import {setupTouchRanges} from './touch.js'
 import {bands, curves} from './effects.js'
 import {spinDisc} from './app.js'
 import {openPane, setupDesktop} from './desktop.js'
@@ -38,7 +39,7 @@ for (const preset of presets) Object.assign(preset,{vinyl:0,boost:0})
 const params = ['speed','reverb','echo','warmth','vinyl','boost']
 const settings = {...presets[0],on:true,eqOn:true,eq:[...curves.Flat]}
 let lastPreset = presets[0]
-const engine = new Player(settings, ended)
+const engine = new Player(settings, ended, setPlaybackUI)
 const queue = []
 let active = null, pending = null, requestID = 0, intent = false
 let repeat = false, seeking = false, frame, lastVolume = 85
@@ -154,10 +155,9 @@ async function loadTrack(track, autoplay, attempts = 0) {
     if (request === requestID) notify('Loading '+track.title+'…')
   },400)
   try {
-    let audio
+    let audio, source = track.file
     if (active === track) audio = engine.buffer
     else {
-      let source = track.file
       if (track.cloud) {
         source = await songFile(track.cloud)
         if (request !== requestID) return
@@ -173,7 +173,7 @@ async function loadTrack(track, autoplay, attempts = 0) {
     clearTimeout(loadingTimer)
     if (id('toast').textContent.startsWith('Loading ')) id('toast').hidden = true
     track.duration = audio.duration
-    engine.load(audio)
+    engine.load(audio, source)
     active = track
     pending = null
     seeking = false
@@ -519,6 +519,7 @@ id('reset').onclick = () => {
   notify('Restored '+lastPreset.name+' settings')
 }
 updateSettings()
+setupTouchRanges()
 
 let job, downloadURL, snapshot
 const progress = id('export-progress')

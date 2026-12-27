@@ -317,3 +317,12 @@ body{padding-top:env(safe-area-inset-top)}
  @keyframes launch{to{opacity:0;visibility:hidden}}
 }
 @media(prefers-reduced-motion:reduce){#splash{display:none}}
+
+/* The whole control cell accepts touch. Keep the original rail and thumb sizes. */
+.parameter,.equalizer label,#volume-panel{touch-action:none;-webkit-touch-callout:none}
+@media(any-pointer:coarse){
+ #volume-panel{position:relative}
+ #volume-panel::before,#volume-panel::after{content:"";position:absolute;left:3rem;right:.35rem;height:max(0px,20px - 50%)}
+ #volume-panel::before{bottom:100%}
+ #volume-panel::after{top:100%}
+}
