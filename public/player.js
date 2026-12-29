@@ -1,7 +1,7 @@
 import {setupStories} from './stories.js'
 import {setupTouchRanges} from './touch.js'
 import {bands, curves} from './effects.js'
-import {spinDisc} from './app.js'
+import {spinDisc, enableUpdates} from './app.js'
 import {openPane, setupDesktop} from './desktop.js'
 import {setupLibrary} from './library.js'
 import {songFile} from './library-api.js'
@@ -147,7 +147,7 @@ function skip(change) {
   const index = (Math.max(0,queue.indexOf(pending || active)) + change + queue.length) % queue.length
   loadTrack(queue[index],true)
 }
-async function loadTrack(track, autoplay, attempts = 0) {
+async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
   const request = ++requestID
   intent = autoplay
   if (autoplay) unlock()
@@ -157,11 +157,11 @@ async function loadTrack(track, autoplay, attempts = 0) {
     if (request === requestID) notify('Loading '+track.title+'…')
   },400)
   try {
-    let audio, source = track.file
+    let audio, source = restoredFile || track.file
     if (active === track) audio = engine.buffer
     else {
       if (track.cloud) {
-        source = await songFile(track.cloud)
+        source ??= await songFile(track.cloud)
         if (request !== requestID) return
         const tags = await readTags(source)
         if (request !== requestID) return
@@ -686,4 +686,40 @@ setupLibrary({
   play:song=>{openPane('player');loadTrack(enqueue(song),true)},
   enqueue,remove:clearLibraryQueue,notify,
   queued:id=>queue.some(t=>t.cloud?.id===id)
+})
+
+enableUpdates({
+  busy:()=>engine.playing || pending || seeking || job || id('library-dialog').hasAttribute('aria-busy'),
+  snapshot:()=>({
+    queue:queue.map(({title,artist,file,cloud,duration})=>({title,artist,file,cloud,duration})),
+    current:queue.indexOf(active), cloudFile:active?.cloud ? engine.file : null,
+    position:engine.position, settings, preset:lastPreset.name, repeat,
+    volume:volume.value, lastVolume, equalizer:id('eq-tab').getAttribute('aria-selected')==='true'
+  }),
+  async restore(state) {
+    Object.assign(settings,state.settings)
+    lastPreset = presets.find(p=>p.name===state.preset) || presets[0]
+    repeat = state.repeat
+    id('repeat').setAttribute('aria-pressed',String(repeat))
+    volume.value = state.volume
+    lastVolume = state.lastVolume
+    updateVolume()
+    updateSettings()
+    if (state.equalizer) id('eq-tab').click()
+    for (const track of state.queue) queue.push({...track,art:'./media/dusk.webp'})
+    const current = queue[state.current]
+    if (current) {
+      await loadTrack(current,false,0,state.cloudFile)
+      if (active===current && !engine.playing) engine.seek(state.position)
+    }
+    setPlaybackUI()
+    // Blob URLs belong to the previous document. Recover local cover art.
+    for (const track of queue.slice()) {
+      if (!track.file) continue
+      const tags = await readTags(track.file)
+      if (!queue.includes(track)) continue
+      if (tags.cover) track.art = URL.createObjectURL(tags.cover)
+      if (active===track) updateInfo()
+    }
+  }
 })

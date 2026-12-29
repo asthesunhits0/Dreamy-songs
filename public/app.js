@@ -74,13 +74,116 @@ confirm.onclick = async () => {
 }
 window.addEventListener('appinstalled',()=>{ installed=true; explain() })
 explain()
-if ('serviceWorker' in navigator) {
+
+// The worker updates the complete offline shell together. Each tab decides
+// independently when it can switch to that shell without interrupting work.
+const handoffKey = 'drift-update-token'
+function exchange(worker, message) {
+  return new Promise((resolve,reject)=>{
+    const {port1,port2} = new MessageChannel()
+    const timer = setTimeout(()=>{port1.close(); reject(new Error('Update timed out'))},5000)
+    port1.onmessage = event=>{
+      clearTimeout(timer)
+      port1.close()
+      resolve(event.data)
+    }
+    worker.postMessage(message,[port2])
+  })
+}
+
+export async function enableUpdates({busy, snapshot, restore}) {
+  const sw = navigator.serviceWorker
+  if (!sw) {
+    status.textContent = 'Offline mode is unavailable in this browser.'
+    return
+  }
+  let controller = sw.controller
+  let pending = false, saving = false, restoring = true, interaction = 0
+  let timer
+  function schedule() {
+    clearTimeout(timer)
+    if (pending && !document.hidden) timer = setTimeout(apply,1500)
+  }
+  function blocked() {
+    return restoring || document.hidden || busy() || document.querySelector('dialog[open], :active:is(button,input)')
+  }
+  async function apply() {
+    if (saving || !pending) return
+    if (blocked()) return schedule()
+    const revision = interaction
+    const worker = controller
+    saving = true
+    try {
+      const token = crypto.randomUUID()
+      // sessionStorage contains only the token, never songs or credentials.
+      sessionStorage.setItem(handoffKey,token)
+      const saved = await exchange(worker,{type:'drift:save',token,state:snapshot()})
+      if (saved && controller===worker && revision===interaction && !blocked()) {
+        pending = false
+        location.reload()
+        return
+      }
+      sessionStorage.removeItem(handoffKey)
+    } catch {
+      // If storage or the worker is unavailable, leave this session intact.
+      // The next navigation already uses the installed version.
+      pending = false
+    } finally {
+      saving = false
+      schedule()
+    }
+  }
+  sw.addEventListener('controllerchange',()=>{
+    const previous = controller
+    controller = sw.controller
+    if (!previous || !controller || previous===controller) return
+    pending = true
+    schedule()
+  })
+  for (const name of ['pointerdown','keydown','input','change','click']) {
+    document.addEventListener(name,()=>{interaction++; schedule()},true)
+  }
+
+  try {
+    const token = sessionStorage.getItem(handoffKey)
+    if (token && controller) {
+      sessionStorage.removeItem(handoffKey)
+      const state = await exchange(controller,{type:'drift:restore',token})
+      if (state && !interaction) await restore(state)
+    }
+  } catch { /* An expired handoff must never prevent startup. */ }
+  restoring = false
+
   const failed = () => { status.textContent = 'Offline setup incomplete. Reopen Drift while online to retry.' }
-  navigator.serviceWorker.register('/sw.js').then(registration => {
-    const worker = registration.installing
-    worker?.addEventListener('statechange',()=>{
-      if (worker.state==='redundant' && !registration.active) failed()
-    })
-    return navigator.serviceWorker.ready
-  }).then(()=>{status.textContent='Ready for offline playback.'}).catch(failed)
-} else status.textContent='Offline mode is unavailable in this browser.'
+  try {
+    const registration = await sw.register('/sw.js',{updateViaCache:'none'})
+    function watch() {
+      const worker = registration.installing
+      worker?.addEventListener('statechange',()=>{
+        if (worker.state==='installed' && registration.active) worker.postMessage({type:'drift:activate'})
+        if (worker.state==='redundant' && !registration.active) failed()
+      })
+    }
+    registration.addEventListener('updatefound',watch)
+    watch()
+    let checking = false, lastCheck = 0
+    async function check(force=false) {
+      schedule()
+      registration.waiting?.postMessage({type:'drift:activate'})
+      if (document.hidden || !navigator.onLine || checking || registration.installing) return
+      if (!force && Date.now()-lastCheck<30000) return
+      checking = true
+      lastCheck = Date.now()
+      try { await registration.update() } catch { /* Retry when the connection recovers. */ }
+      finally { checking = false }
+    }
+    window.addEventListener('online',()=>check(true))
+    window.addEventListener('focus',()=>check())
+    window.addEventListener('pageshow',event=>{if (event.persisted) check(true)})
+    document.addEventListener('visibilitychange',()=>check())
+    setInterval(()=>check(),5*60*1000)
+    if (registration.active) check(true)
+    await sw.ready
+    status.textContent = 'Ready for offline playback.'
+  } catch { failed() }
+}

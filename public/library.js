@@ -104,11 +104,13 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
   async function run(fn) {
     if (busy) return
     busy=true
+    dialog.setAttribute('aria-busy','true')
     const keys=['auth-confirm','auth-switch','library-logout','library-upload','delete-song','keep-song','library-retry']
     keys.forEach(k=>id(k).disabled=true)
     try { await fn() } catch(e) { report(e) }
     finally {
       busy=false
+      dialog.removeAttribute('aria-busy')
       keys.forEach(k=>id(k).disabled=false)
       if (account?.user && !id('library-home').hidden) render()
     }

@@ -12,7 +12,9 @@ Choose **Share** beside Export to save a vertical PNG. For video, choose **Video
 
 ## Install Drift
 
-Open **My Library → Install Drift** for device-specific instructions. On iPhone or iPad, use Safari → Share → Add to Home Screen. Launch the installed app online once and wait for “Ready for offline playback” before disconnecting. Reopen local files with **Add Song**. The offline cache includes the interface and all four encoders. It excludes accounts, uploads and library requests. Close all Drift windows to activate a waiting update.
+Open **My Library → Install Drift** for device-specific instructions. On iPhone or iPad, use Safari → Share → Add to Home Screen. Launch the installed app online once and wait for “Ready for offline playback” before disconnecting. Reopen local files with **Add Song**. The offline cache includes the interface and all four encoders. It excludes accounts, uploads and library requests. Updates install automatically on launch, when reconnecting, and during regular checks while the app is visible. Each tab switches when playback and other work are idle. During the switch, a temporary in-memory handoff restores the paused queue, position, volume and mix. Music is never written to the offline cache.
+
+For browsers still running a pre-update copy of Drift, [open the latest version](https://drift-noch.vercel.app/open.html) to bypass the old launch cache without clearing site data.
 
 ## Run locally
 

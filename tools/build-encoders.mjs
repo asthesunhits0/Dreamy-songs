@@ -24,7 +24,7 @@ for (const [name,files] of Object.entries({
 await writeFile(outdir+'/LICENSES.txt',notices.join('\n\n'))
 
 // Version the entire offline shell together, including lazy export codecs.
-// Old tabs keep their matching assets until the updated worker activates.
+// The worker activates only after the matching asset set downloads successfully.
 import {createHash} from 'node:crypto'
 import {readdir} from 'node:fs/promises'
 const assets = [

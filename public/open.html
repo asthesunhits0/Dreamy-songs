@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Opening Drift</title>
+<style>
+  body{background:#101986;color:white;display:grid;place-items:center;height:100svh;margin:0;font:18px monospace}
+  a{color:inherit}
+</style>
+<a href="/">Opening Drift…</a>
+<script type="module">
+// This entry point lives outside the legacy offline cache. Let old installs
+// switch workers before navigating home, without touching any other player tab.
+async function openCurrent() {
+  const sw = navigator.serviceWorker
+  if (!sw?.controller) return
+  const previous = sw.controller
+  const changed = new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true}))
+  const registration = await sw.register('/sw.js',{updateViaCache:'none'})
+  if (sw.controller===previous && !registration.installing && !registration.waiting) {
+    await registration.update()
+  }
+  if (sw.controller!==previous) return
+  const next = registration.installing || registration.waiting
+  if (!next) return
+  if (next.state==='installed') next.postMessage({type:'drift:activate'})
+  await changed
+}
+Promise.race([openCurrent(),new Promise(resolve=>setTimeout(resolve,20000))])
+  .catch(()=>{}).finally(()=>location.replace('/'))
+</script>
+</html>
