@@ -4,6 +4,10 @@
 
 **Library** lets you register with a username and password, sign in from another device, upload songs, play them, queue them and delete them. Only songs explicitly uploaded through Library go to the server.
 
+## Mobile playback
+
+On Android and iPhone, changing a mix uses live processing immediately. After five seconds without edits, Drift prepares a temporary stereo WAV on the device. It switches to a separate audio element once the clocks align. The temporary file is discarded when the mix or track changes. On devices with hardware-only media volume, changing the volume also regenerates it. If playback is blocked or the temporary WAV would exceed 128 MiB, live playback remains available. The operating system still controls background activity.
+
 ## Drift Stories
 
 Choose **Share** beside Export to save a vertical PNG. For video, choose **Video · 15s**, move the start slider on the adjusted song clock, and select **Preview with sound**. **Create video** uses those same stereo samples and the current effects. A mix must last at least 15 seconds. The disc, meters and clock animate at 24 fps. Encoding runs locally with WebCodecs and prefers MP4 (H.264/AAC), with WebM (VP9/Opus) available on compatible browsers. The native Share button appears when the browser supports sharing that file. Otherwise, use Save.

@@ -1,3 +1,4 @@
+import {hybridDevice, HybridPlayback, playbackFile} from './hybrid.js'
 import {clipWindow, seconds} from './story-clip.js'
 import {bands, ceiling, vinylSurface} from './effects.js'
 // The transport uses source seconds internally, even when the listener changes speed.
@@ -150,12 +151,17 @@ export class Player {
       this.master = this.ctx.createGain()
       this.master.gain.value = this.volume
       this.master.connect(this.ctx.destination)
+      if (Offline && hybridDevice(navigator)) {
+        this.hybrid = new HybridPlayback(this,job=>
+          playbackFile(Offline,createMix,job,exportLength(job.buffer,job.settings)/RATE))
+      }
       // A real song in a persistent media element gives mobile browsers a
       // native playback session. Its only audio output is the existing mixer.
       if (navigator.maxTouchPoints || /Android|iPhone|iPad|iPod/.test(navigator.userAgent)) {
         this.setupMedia()
       }
     }
+    this.hybrid?.unlock()
     if (this.ctx.state !== 'running') await this.ctx.resume()
   }
   setupMedia() {
@@ -261,18 +267,25 @@ export class Player {
     this.onState()
   }
   setVolume(value) {
+    const changed = this.volume!==value
     this.volume = value
+    if (this.hybrid) {
+      if (!this.hybrid.fixedVolume) this.hybrid.audio.volume = value
+      else if (changed) this.update(this.settings)
+    }
     if (this.master) this.master.gain.setTargetAtTime(value, this.ctx.currentTime, .012)
   }
   get playing() { return !!this.source }
   get position() {
     if (!this.playing) return this.offset
+    if (this.hybrid?.active) return Math.min(this.buffer.duration,this.hybrid.audio.currentTime*this.rate)
     if (this.source === this.media) return Math.min(this.buffer.duration,this.media.currentTime)
     return Math.min(this.buffer.duration, this.offset + Math.max(0, this.ctx.currentTime - this.startedAt) * this.rate)
   }
   load(buffer, file) {
     this.pause()
     if (this.buffer !== buffer) {
+      this.hybrid?.clear()
       this.releaseMedia()
       this.file = file
     }
@@ -280,9 +293,21 @@ export class Player {
     this.offset = 0
   }
   update(settings) {
+    // Snapshot source seconds using the OLD rate before changing clocks.
+    const wasNative = this.hybrid?.active
+    if (wasNative) this.pause()
+    this.hybrid?.clear()
     this.settings = settings
     this.offset = this.position
     this.rate = speed(settings)
+    this.hybrid?.schedule()
+    if (wasNative) {
+      // The decoded original is always available, even if the OS suspended
+      // Web Audio during native playback.
+      this.play(true)
+      this.onState()
+      return
+    }
     if (this.playing) {
       this.startedAt = this.ctx.currentTime
       if (this.source === this.media) this.media.playbackRate = this.rate
@@ -294,7 +319,10 @@ export class Player {
     if (this.playing || !this.buffer) return
     if (this.mix) this.pause()
     if (this.offset >= this.buffer.duration) this.offset = 0
+    if (!useBuffer && this.hybrid?.ready) return this.hybrid.start()
+    this.hybrid?.schedule()
     const ctx = this.ctx
+    if (this.hybrid && ctx.state!=='running') ctx.resume().catch(()=>{})
     const mix = this.mix = createMix(ctx, this.settings, this.master)
     this.startedAt = ctx.currentTime
     mix.output.gain.setValueAtTime(0, this.startedAt)
@@ -328,7 +356,8 @@ export class Player {
   finish(mix) {
     clearTimeout(this.stallCheck)
     if (this.source === this.media) this.mediaNode.disconnect()
-    mix.stopSurface()
+    if (this.hybrid?.transition) this.hybrid.stop()
+    mix?.stopSurface()
     this.source = null
     this.offset = this.buffer.duration
     setTimeout(() => {
@@ -340,6 +369,7 @@ export class Player {
     clearTimeout(this.stallCheck)
     this.offset = this.position
     const source = this.source
+    if (this.hybrid?.active || this.hybrid?.transition || this.hybrid?.tail) this.hybrid.stop()
     this.source = null
     const mix = this.mix
     if (!mix) return
