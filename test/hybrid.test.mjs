@@ -110,6 +110,37 @@ test('native clock stays in source seconds across seek, freeze, pause, rate edit
   assert.ok(Math.abs(p.offset-9.6)<1e-6)
 })
 
+test('a stalled native resume falls back from the frozen second, respecting manual pauses',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const p=await setup(t)
+  const h=p.hybrid
+  h.ready=true
+  const freeze=()=>{
+    document.dispatchEvent(new Event('freeze'))
+    h.audio.pause()
+    h.audio.onpause()
+    document.dispatchEvent(new Event('resume'))
+  }
+  p.play()
+  freeze()
+  h.audio.currentTime=12
+  t.mock.timers.tick(1100)
+  assert.equal(h.active,true)
+  freeze()
+  p.pause()
+  t.mock.timers.tick(1100)
+  assert.equal(p.playing,false)
+  p.play()
+  h.audio.currentTime=25
+  freeze()
+  let fallback
+  p.play=useBuffer=>{fallback=useBuffer}
+  assert.equal(h.audio.paused,false)
+  t.mock.timers.tick(1100)
+  assert.equal(fallback,true)
+  assert.equal(p.offset,20)
+})
+
 test('a blocked native handoff leaves live playback untouched',async t=>{
   const p=await setup(t)
   const live = p.source = {}

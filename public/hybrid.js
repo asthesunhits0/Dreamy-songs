@@ -131,7 +131,15 @@ export class HybridPlayback {
     document.addEventListener('resume',()=>{
       const resume = this.frozen && this.frozen===this.run && this.active
       this.frozen = null
-      if (resume && audio.paused && !audio.ended && !audio.error) this.start(true)
+      if (!resume || audio.ended || audio.error) return
+      if (audio.paused) this.start(true)
+      // Chromium can report paused=false while play() stays pending until
+      // the tab is visible. Check the decoder clock for this exact run.
+      const run = this.run, time = audio.currentTime
+      this.resumeCheck = setTimeout(()=>{
+        if (run && run===this.run && this.active && !this.frozen && !audio.paused &&
+            !audio.ended && audio.currentTime===time) this.fail()
+      },1000)
     })
   }
   get active() { return this.player.source===this.audio }
@@ -175,6 +183,7 @@ export class HybridPlayback {
     this.transition?.abort()
     this.run = this.transition = null
     clearTimeout(this.timeout)
+    clearTimeout(this.resumeCheck)
     this.audio.pause()
   }
   clear() {
