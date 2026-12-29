@@ -4,6 +4,12 @@
 
 **Library** lets you register with a username and password, sign in from another device, upload songs, play them, queue them and delete them. Only songs explicitly uploaded through Library go to the server.
 
+## Drift Stories
+
+Choose **Share** beside Export to save a vertical PNG. For video, choose **Video · 15s**, move the start slider on the adjusted song clock, and select **Preview with sound**. **Create video** uses those same stereo samples and the current effects. A mix must last at least 15 seconds. The disc, meters and clock animate at 24 fps. Encoding runs locally with WebCodecs and prefers MP4 (H.264/AAC), with WebM (VP9/Opus) available on compatible browsers. The native Share button appears when the browser supports sharing that file. Otherwise, use Save.
+
+**Copy link** copies the Drift homepage. Add it as a Link sticker over the logo on Instagram. No URLs or effect settings appear on the exported media. Story files are never uploaded by Drift.
+
 ## Install Drift
 
 Open **My Library → Install Drift** for device-specific instructions. On iPhone or iPad, use Safari → Share → Add to Home Screen. Launch the installed app online once and wait for “Ready for offline playback” before disconnecting. Reopen local files with **Add Song**. The offline cache includes the interface and all four encoders. It excludes accounts, uploads and library requests. Close all Drift windows to activate a waiting update.

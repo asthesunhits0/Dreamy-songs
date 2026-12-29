@@ -40,3 +40,37 @@ progress{width:100%;accent-color:navy}
 #formats small{display:block;font-size:.79rem}
 #toast,.drop{position:fixed;z-index:40;bottom:calc(var(--task) + 1rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:.65rem 1rem;text-align:center;max-width:94vw;width:max-content;overflow-wrap:anywhere;pointer-events:none}
 .drop{bottom:50%;background:navy;color:white}
+
+#story-dialog{width:min(94vw,37rem);max-height:95dvh;padding:.9rem}
+#story-dialog .dialog-top{margin:-.68rem -.68rem .85rem}
+.story-layout{display:flex;align-items:center;gap:1rem}
+.story-screen{position:relative;flex:none;width:min(16rem,40dvh);aspect-ratio:9/16;outline:2px inset white;background:#111789}
+.story-screen canvas{width:100%;height:100%;display:block}
+#story-logo{position:absolute;top:12%;left:26%;width:48%;height:11%;box-shadow:none;background:none}
+#story-logo:is(:hover,:focus-visible){outline-color:white}
+.story-editor{flex:1;min-width:0;width:100%}
+.story-row{display:flex;gap:.4rem;align-items:center}
+#story-dialog .story-editor :is(a,button){min-height:2.6rem;padding:.35rem .22rem}
+:is(.story-mode,#story-send)>*{flex:1}
+.story-mode [aria-pressed=true]{box-shadow:var(--down);color:white;background:var(--navy)}
+#story-cut{margin-top:.8rem}
+#story-cut label{display:flex;justify-content:space-between}
+#story-times{color:var(--navy)}
+#story-start{height:3rem;touch-action:none}
+#story-cut .story-row button{min-width:2.75rem}
+#story-create,#story-preview,#story-copy,#story-url,#story-progress{width:100%}
+#story-message{font-size:.9rem;text-align:center;line-height:1.25;margin:.65rem auto;color:#202040}
+#story-message[data-error=true]{color:#800000}
+#story-progress{margin-bottom:.5rem}
+#story-send>a,#story-create{color:var(--navy)}
+.story-link{border-top:2px groove white;margin-top:.8rem;padding-top:.7rem}
+.story-link small{display:block;text-align:center;margin-top:.4rem}
+#story-url{user-select:text}
+@media(max-width:660px){
+ #story-dialog{width:min(94vw,25rem);font-size:max(14px,1rem)}
+ .story-layout{flex-direction:column;gap:.7rem}
+ .story-screen{width:clamp(7rem,calc(56.25dvh - 17.25rem),16rem)}
+ .story-link{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
+ #story-copy{width:41%;font-size:.92rem}
+ .story-link small{flex:1;margin:0;text-align:left;font-size:.82rem}
+}

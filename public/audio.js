@@ -1,3 +1,4 @@
+import {clipWindow, seconds} from './story-clip.js'
 import {bands, ceiling, vinylSurface} from './effects.js'
 // The transport uses source seconds internally, even when the listener changes speed.
 const RATE = 44100
@@ -464,4 +465,39 @@ async function encodeWav({length,sampleRate,blocks}, signal, progress) {
     await new Promise(resolve => setTimeout(resolve, 0))
   }
   return new Blob(chunks,{type:'audio/wav'})
+}
+
+// Render only this excerpt. Feed in the preceding audio so room reflections,
+// feedback, filters and the vinyl bed have settled by the selected first frame.
+export async function renderStory(buffer, settings, start) {
+  const rate = speed(settings)
+  const clip = clipWindow(buffer.duration, rate, start)
+  if (clip.total < seconds) throw new RangeError('This mix is shorter than 15 seconds.')
+  const skip = Math.round(clip.lead * RATE)
+  const length = RATE * seconds
+  const ctx = new Offline(2, skip + length, RATE)
+  const mix = createMix(ctx,settings,ctx.destination)
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  source.playbackRate.value = rate
+  source.connect(mix.input)
+  source.start(0,clip.sourceOffset)
+  mix.startSurface(clip.start - clip.lead)
+  try {
+    const rendered = await ctx.startRendering()
+    const result = ctx.createBuffer(2,length,RATE)
+    for (let i=0; i<2; i++) {
+      const samples = result.getChannelData(i)
+      rendered.copyFromChannel(samples,i,skip)
+      // Tiny edge ramps prevent clicks when cutting through a waveform.
+      for (let j=0; j<220; j++) {
+        samples[j] *= j/220
+        samples[length-1-j] *= j/220
+      }
+    }
+    return result
+  } finally {
+    source.disconnect()
+    mix.dispose()
+  }
 }

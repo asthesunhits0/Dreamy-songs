@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 const outdir = 'public/encoders'
 const bundles = await build({
   metafile:true,
-  entryPoints:['src/encode.js'], outdir, bundle:true, format:'esm', splitting:true,
+  entryPoints:['src/encode.js','src/movie.js'], outdir, bundle:true, format:'esm', splitting:true,
   target:'es2020', minify:true, legalComments:'eof', logLevel:'info'
 })
 

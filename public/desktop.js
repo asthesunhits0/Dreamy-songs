@@ -138,7 +138,7 @@ export function setupDesktop(trackOptions) {
   const queue=['Play Queue',()=>openPane('queue-dialog')]
   const reset=['Reset Effects',click('reset')]
   const menus={
-    file:[add,library,control('Export...','export')],
+    file:[add,library,control('Export...','export'),control('Share story...','share')],
     playback:[control('Play / Pause','play'),control('Previous','previous'),control('Next','next'),control('Repeat Song','repeat'),reset],
     library:[library,queue,add],
     queue:[add,control('Repeat Song','repeat'),library],

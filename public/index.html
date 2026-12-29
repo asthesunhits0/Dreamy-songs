@@ -164,7 +164,8 @@
       <div class="actions">
         <button class="add-song" id="add"><i class="sprite folder"></i>Add Song</button>
         <button id="library-button" aria-haspopup="dialog" title="Library and account">Library</button>
-        <button id="export" aria-label="Export song" aria-haspopup="dialog" title="Export song"><i class="floppy" aria-hidden="true"></i>Export...</button>
+        <button id="export" aria-label="Export song" aria-haspopup="dialog" title="Export song"><i class="floppy" aria-hidden="true"></i>Export</button>
+        <button id="share" aria-label="Share story" aria-haspopup="dialog" title="Share story" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 10.5 15 6.5M9 13.5 15 17.5"/></svg>Share</button>
         <div id="volume-panel">
           <button id="mute" aria-label="Mute" title="Mute"><i class="sprite speaker"></i><svg><use href="#i-volume"/></svg></button>
           <input type="range" min="0" max="100" value="85" id="volume" aria-label="Volume level">
@@ -204,6 +205,7 @@
     <p><b>Add Song</b> opens audio on this device. Drop files onto the player or select them from your device.</p>
     <p><b>Library</b> lets you sign in and upload songs to your private account.</p>
     <p><b>Effects</b> adjusts speed, ambience, vinyl noise and bass. Use <b>Equalizer</b> to shape five frequency bands independently. <b>Export</b> saves both enabled panels in your mix.</p>
+    <p><b>Share</b> makes a story image or a 15-second video with your mix. Choose the start, preview the sound, then create the video. Files stay on this device until you share them.</p>
     <p>Press Space to play or pause and the arrow keys to skip five seconds.</p>
   </dialog>
   <dialog id="library-dialog" aria-labelledby="library-title">
@@ -244,6 +246,42 @@
     <div id="library-removal" hidden>
       <p id="delete-summary"></p>
       <div class="library-actions"><button id="keep-song">Keep song</button><button id="delete-song">Delete song</button></div>
+    </div>
+  </dialog>
+  <dialog id="story-dialog" aria-labelledby="story-title">
+    <div class="dialog-top"><h2 id="story-title">Drift Stories</h2><button data-close aria-label="Close stories"><svg><use href="#i-x"/></svg></button></div>
+    <div class="story-layout">
+      <div class="story-screen">
+        <canvas width="1080" height="1920" aria-label="Story preview"></canvas>
+        <a id="story-logo" target="_blank" rel="noopener" aria-label="Open Drift in a new tab" title="Open Drift"></a>
+      </div>
+      <div class="story-editor">
+        <div class="story-row story-mode" role="group" aria-label="Story format">
+          <button id="story-photo" aria-pressed="true">Image</button>
+          <button id="story-video" aria-pressed="false">Video · 15s</button>
+        </div>
+        <div id="story-cut" hidden>
+          <label for="story-start">Clip <output id="story-times" for="story-start"></output></label>
+          <div class="story-row">
+            <button id="story-back" aria-label="One second earlier">−1s</button>
+            <input type="range" id="story-start" min="0" step="0.1" value="0">
+            <button id="story-next" aria-label="One second later">+1s</button>
+          </div>
+          <button id="story-preview">Preview with sound</button>
+        </div>
+        <div id="story-message" role="status"></div>
+        <progress id="story-progress" value="0" max="1" aria-label="Video progress" hidden></progress>
+        <button id="story-create" hidden>Create video</button>
+        <div class="story-row" id="story-send" hidden>
+          <a id="story-save" download>Save</a>
+          <button id="story-share">Share</button>
+        </div>
+        <div class="story-link">
+          <button id="story-copy">Copy link</button>
+          <small>On Instagram, paste it into a Link sticker over the Drift logo.</small>
+          <input id="story-url" aria-label="Drift link" readonly hidden>
+        </div>
+      </div>
     </div>
   </dialog>
   <dialog id="export-dialog" aria-labelledby="export-title">

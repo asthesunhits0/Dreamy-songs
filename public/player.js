@@ -1,3 +1,4 @@
+import {setupStories} from './stories.js'
 import {setupTouchRanges} from './touch.js'
 import {bands, curves} from './effects.js'
 import {spinDisc} from './app.js'
@@ -87,6 +88,7 @@ function setPlaybackUI() {
     engine.position && engine.position < engine.buffer.duration ? 'Paused' : 'Ready'
   label(play, playing ? 'Pause':'Play')
   id('export').disabled = !engine.buffer || !!pending
+  id('share').disabled = id('export').disabled
   $('[data-click="export"]').disabled = id('export').disabled
   seek.disabled = !engine.buffer
   if ('mediaSession' in navigator) {
@@ -520,6 +522,7 @@ id('reset').onclick = () => {
 }
 updateSettings()
 setupTouchRanges()
+setupStories(engine, () => active, setPlaybackUI)
 
 let job, downloadURL, snapshot
 const progress = id('export-progress')
