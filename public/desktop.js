@@ -183,7 +183,4 @@ export function setupDesktop(trackOptions) {
   const updateClock=()=>{id('clock').textContent=new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
   updateClock()
   setInterval(updateClock,10000)
-  new MutationObserver(()=>{
-    id('account-name').textContent=id('identity-name').textContent || 'Sign in'
-  }).observe(id('identity-name'),{childList:true})
 }

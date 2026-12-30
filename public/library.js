@@ -12,6 +12,26 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
   const status = id('library-status')
   const title = id('library-title')
   let account, songs=[], signup=false, selected, controller, busy=false
+  let sessionCheck=0
+  function showAccount(user) {
+    id('account-name').textContent=user?.name || 'Sign in'
+  }
+  // Restore only the taskbar label. Songs are still fetched on opening Library.
+  async function checkSession() {
+    if (busy || navigator.onLine===false) return
+    const check=++sessionCheck
+    try {
+      const {user}=await api.session()
+      if (check===sessionCheck) showAccount(user)
+    } catch {
+      // Keep the last confirmed label when offline or temporarily unreachable.
+    }
+  }
+  window.addEventListener('online',checkSession)
+  document.addEventListener('visibilitychange',()=>{
+    if (!document.hidden) checkSession()
+  })
+  checkSession()
   function say(text='',error=false) {
     status.textContent=text
     status.dataset.kind=error?'error':'info'
@@ -22,6 +42,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
   }
   function signedOut() {
     account=null
+    showAccount(null)
     songs=[]
     selected=null
     id('library-songs').replaceChildren()
@@ -103,6 +124,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
   }
   async function run(fn) {
     if (busy) return
+    ++sessionCheck // A delayed background response must not undo a login or logout.
     busy=true
     dialog.setAttribute('aria-busy','true')
     const keys=['auth-confirm','auth-switch','library-logout','library-upload','delete-song','keep-song','library-retry']
@@ -124,6 +146,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
     }
     if (account?.user && account.user.name!==info.user.name) signedOut()
     account=info
+    showAccount(info.user)
     loginForm.reset()
     try {
       songs=await api.listSongs()
