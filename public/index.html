@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-wallpaper="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -22,6 +22,12 @@
   <link rel="preload" as="image" href="./media/sprites.webp">
   <link rel="preload" as="font" type="font/woff2" href="./fonts/vcr-osd-mono.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="./fonts/clock.woff2" crossorigin>
+  <script>
+    // Restore the wallpaper before the standalone splash paints.
+    try {
+      if (localStorage.getItem('drift.wallpaper') === 'dark') document.documentElement.dataset.wallpaper = 'dark'
+    } catch { /* Storage may be disabled. */ }
+  </script>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./library.css">
   <script type="module" src="./player.js"></script>
@@ -60,7 +66,10 @@
     </defs>
   </svg>
   <input type="file" hidden multiple id="files" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff,.webm">
-  <header><h1 class="brand" aria-label="Drift"><i class="cd-logo"></i><span class="sprite"></span></h1></header>
+  <header>
+    <h1 class="brand" aria-label="Drift"><i class="cd-logo"></i><span class="sprite"></span></h1>
+    <button id="wallpaper-button" aria-label="Choose wallpaper" title="Choose wallpaper" aria-haspopup="dialog" aria-controls="wallpaper-dialog"></button>
+  </header>
   <div id="splash" aria-hidden="true"><div class="brand"><i class="cd-logo"></i><span class="sprite"></span></div></div>
   <main>
     <section class="window side" id="library-window" aria-label="My Library">
@@ -193,6 +202,13 @@
     <div class="tray"><button data-click="mute" title="Mute or unmute" aria-label="Mute or unmute"><i class="sprite speaker"></i></button><time id="clock"></time></div>
   </nav>
   <div id="menu" class="popover" hidden></div>
+  <dialog id="wallpaper-dialog" aria-labelledby="wallpaper-title">
+    <div class="dialog-top"><h2 id="wallpaper-title">Wallpaper</h2><button data-close aria-label="Close wallpaper"><svg><use href="#i-x"/></svg></button></div>
+    <div class="wallpapers">
+      <button data-wallpaper="light"><span class="inset"></span><span><img src="./icons/sun.svg" alt="">Light</span></button>
+      <button data-wallpaper="dark"><span class="inset"></span><span><img src="./icons/moon.svg" alt="">Dark</span></button>
+    </div>
+  </dialog>
   <dialog id="install-dialog" aria-labelledby="install-title">
     <div class="dialog-top"><h2 id="install-title">Install Drift</h2><button data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
     <p id="install-guide"></p>

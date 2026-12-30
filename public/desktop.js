@@ -116,7 +116,30 @@ function popup(button,items) {
   menu.querySelector('button:enabled')?.focus({preventScroll:true})
 }
 
+function setupWallpaper() {
+  const root = document.documentElement
+  const dialog = id('wallpaper-dialog')
+  const choices = dialog.querySelectorAll('[data-wallpaper]')
+  id('wallpaper-button').onclick = () => {
+    for (const choice of choices) {
+      choice.setAttribute('aria-pressed', String(choice.dataset.wallpaper === root.dataset.wallpaper))
+    }
+    dialog.showModal()
+    dialog.querySelector('[aria-pressed=true]').focus()
+  }
+  for (const choice of choices) {
+    choice.onclick = () => {
+      root.dataset.wallpaper = choice.dataset.wallpaper
+      try {
+        localStorage.setItem('drift.wallpaper', root.dataset.wallpaper)
+      } catch { /* Keep the selection for this session when storage is blocked. */ }
+      dialog.close()
+    }
+  }
+}
+
 export function setupDesktop(trackOptions) {
+  setupWallpaper()
   panes.forEach(setupWindow)
   restore()
   mobile.addEventListener('change',restore)
@@ -143,7 +166,7 @@ export function setupDesktop(trackOptions) {
     library:[library,queue,add],
     queue:[add,control('Repeat Song','repeat'),library],
     edit:[['Effects',presets],reset,['Mute / Unmute',click('mute')]],
-    view:[['My Library',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore],['Install Drift',()=>document.querySelector('[data-install]').click()]]
+    view:[['My Library',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore],control('Wallpaper...','wallpaper-button'),['Install Drift',()=>document.querySelector('[data-install]').click()]]
   }
   document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openPane(el.dataset.open))
   document.querySelectorAll('[data-click]').forEach(el=>el.onclick=click(el.dataset.click))

@@ -12,7 +12,9 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#112390;color:#050505;font:1rem/1.15 "VCR OSD Mono",Tahoma,"Microsoft Sans Serif",Arial,sans-serif;min-height:100svh;padding-bottom:calc(var(--task) + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
-#sky{position:fixed;inset:0;background:url(./media/sky.webp) center / 100% 100%;z-index:-1}
+[data-wallpaper=light]{--wallpaper:url(./media/day-sky.webp);--sky-icon:url(./icons/sun.svg)}
+[data-wallpaper=dark]{--wallpaper:url(./media/night-sky.webp);--sky-icon:url(./icons/moon.svg)}
+#sky{position:fixed;inset:0;background:var(--wallpaper) center/cover;z-index:-1}
 button,input,a{font:inherit;color:inherit;touch-action:manipulation}
 button,a,.combo:after{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;background:var(--silver);box-shadow:var(--up);border:0;border-radius:0;padding:.18rem .7rem;cursor:pointer;text-decoration:none;min-width:0}
 button:active:not(:disabled),.taskbar button[aria-pressed=true],#repeat[aria-pressed=true]{box-shadow:var(--down);background:#dedde1}
@@ -45,7 +47,15 @@ h1,h2,p{margin:0}
 .user{--x:1351;--y:895;--w:37;--h:34;mix-blend-mode:darken}
 .titlebar .notes{--x:1236;--y:233;--w:36;--h:26;mix-blend-mode:screen}
 .titlebar .folder{--x:82;--y:234;--w:34;--h:26;mix-blend-mode:normal;clip-path:polygon(0 18%,8% 18%,8% 0,47% 0,48% 20%,99% 20%,99% 98%,0 98%)}
-header{height:8.15rem;display:flex;align-items:center;justify-content:center;padding-top:.7rem}
+header{height:8.15rem;display:flex;align-items:center;justify-content:center;padding-top:.7rem;position:relative}
+#wallpaper-button{position:absolute;right:max(3vw,env(safe-area-inset-right));width:max(44px,2.6rem);height:max(44px,2.6rem);background-image:var(--sky-icon);background-position:center;background-repeat:no-repeat;background-size:65%}
+.wallpapers{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.wallpapers button{flex-direction:column;padding:.45rem}
+.wallpapers .inset{width:100%;aspect-ratio:16/9;background:var(--wallpaper) center/cover}
+.wallpapers span:last-child{display:flex;align-items:center;gap:.5rem}
+.wallpapers img{width:1.6rem;height:1.6rem}
+.wallpapers [aria-pressed=true]{box-shadow:var(--down);background:var(--navy);color:white}
+#wallpaper-dialog button:focus-visible,#wallpaper-dialog button:hover{outline-color:currentColor}
 main{width:min(94vw,76.8rem);margin:auto;display:grid;grid-template-columns:18.1fr 36.8fr 19fr;gap:1.4rem;align-items:center}
 .window,dialog,.popover,#toast,.drop{background:var(--silver);box-shadow:var(--up),1px 1px #000;padding:.22rem}
 .window{min-width:0;position:relative}
@@ -192,7 +202,6 @@ input[type=range]::-moz-range-thumb{width:.96rem;height:1.45rem;border:0;border-
 }
 @media(max-width:980px){
  :root{font-size:clamp(14px,min(4.18vw,2.01svh),19px);--task:3.5rem}
- #sky{background-image:url(./media/mobile-sky.webp)}
  header{height:clamp(4rem,13.6svh,9rem);padding-top:1.05rem}
  .brand{width:min(50vw,23svh,14rem)}
  main{width:min(94vw,29rem);display:block;padding-bottom:.85rem}
@@ -313,7 +322,7 @@ body{padding-top:env(safe-area-inset-top)}
 @media(min-width:981px) and (max-height:614px){header{height:5rem}.brand{width:13rem}}
 #splash{display:none}
 @media(display-mode:standalone){
- #splash{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#112390 url(./media/sky.webp) center/cover;pointer-events:none;animation:launch .3s .65s forwards}
+ #splash{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#112390 var(--wallpaper) center/cover;pointer-events:none;animation:launch .3s .65s forwards}
  @keyframes launch{to{opacity:0;visibility:hidden}}
 }
 @media(prefers-reduced-motion:reduce){#splash{display:none}}
