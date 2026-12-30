@@ -98,21 +98,31 @@ function setPlaybackUI() {
   showTracks()
   tick()
 }
-async function togglePlay() {
+function togglePlay() {
+  return requestPlayback(!(pending ? intent : engine.playing))
+}
+async function requestPlayback(shouldPlay) {
   if (!queue.length) return
+  // A lock-screen pause may arrive while decode or context unlock is pending.
+  // Record it even when there is no running source to pause yet.
+  intent = shouldPlay
+  if (!intent && engine.playing) {
+    engine.pause()
+    setPlaybackUI()
+  }
   if (pending) {
-    intent = !intent
     if (intent) unlock()
     notify(intent ? 'Playing as soon as the song is ready…':'Playback paused')
     return
   }
+  if (!intent || engine.playing) return
   if (!engine.buffer) return loadTrack(queue[0],true)
-  if (engine.playing) engine.pause()
-  else {
-    if (!await unlock() || pending) return
-    engine.play()
-  }
+  await startRequestedTrack(requestID)
   setPlaybackUI()
+}
+async function startRequestedTrack(request) {
+  if (!intent || !await unlock()) return
+  if (intent && request === requestID) engine.play()
 }
 async function unlock() {
   try {
@@ -181,7 +191,7 @@ async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
     seeking = false
     wave.analyse(audio)
     updateInfo()
-    if (intent && await unlock() && request === requestID) engine.play()
+    await startRequestedTrack(request)
   } catch (error) {
     if (request !== requestID) return
     pending = null
@@ -337,9 +347,9 @@ setupDesktop(kind=>queue.map(track=>[
   ()=>{if (track!==active || pending) loadTrack(track,true)}
 ]))
 compact.addEventListener('change',()=>icon(play, engine.playing && compact.matches ? 'pause':'play'))
-id('pause').onclick=()=>{if (pending ? intent : engine.playing) togglePlay()}
+id('pause').onclick=()=>requestPlayback(false)
 id('stop').onclick=()=>{
-  if (pending ? intent : engine.playing) togglePlay()
+  requestPlayback(false)
   if (engine.buffer) {
     engine.seek(0)
     setPlaybackUI()
@@ -639,7 +649,7 @@ document.addEventListener('keydown',event => {
   }
 })
 if ('mediaSession' in navigator) {
-  const actions = {play:() => !engine.playing && togglePlay(),pause:() => engine.playing && togglePlay(),nexttrack:()=>skip(1),previoustrack:()=>skip(-1),
+  const actions = {play:() => requestPlayback(true),pause:() => requestPlayback(false),nexttrack:()=>skip(1),previoustrack:()=>skip(-1),
     seekto:({seekTime})=>{if (engine.buffer) {engine.seek(seekTime);setPlaybackUI()}},
     seekbackward:({seekOffset})=>nudge(-(seekOffset || 5)),seekforward:({seekOffset})=>nudge(seekOffset || 5),
     stop:()=>id('stop').click()}

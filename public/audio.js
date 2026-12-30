@@ -263,7 +263,8 @@ export class Player {
     this.hiddenFallback = document.hidden
     this.pause()
     this.releaseMedia()
-    this.play(true)
+    // Prefer the independent decoder if this exact mix is already rendered.
+    this.play(!this.hybrid?.ready)
     this.onState()
   }
   setVolume(value) {
@@ -356,7 +357,7 @@ export class Player {
   finish(mix) {
     clearTimeout(this.stallCheck)
     if (this.source === this.media) this.mediaNode.disconnect()
-    if (this.hybrid?.transition) this.hybrid.stop()
+    if (this.hybrid?.transition || this.hybrid?.retry) this.hybrid.stop()
     mix?.stopSurface()
     this.source = null
     this.offset = this.buffer.duration
@@ -369,7 +370,7 @@ export class Player {
     clearTimeout(this.stallCheck)
     this.offset = this.position
     const source = this.source
-    if (this.hybrid?.active || this.hybrid?.transition || this.hybrid?.tail) this.hybrid.stop()
+    if (this.hybrid?.active || this.hybrid?.transition || this.hybrid?.retry || this.hybrid?.tail) this.hybrid.stop()
     this.source = null
     const mix = this.mix
     if (!mix) return

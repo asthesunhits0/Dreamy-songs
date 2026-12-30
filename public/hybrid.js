@@ -180,6 +180,8 @@ export class HybridPlayback {
   }
   stop() {
     this.tail = false
+    this.retry?.abort()
+    this.retry = null
     this.transition?.abort()
     this.run = this.transition = null
     clearTimeout(this.timeout)
@@ -225,9 +227,23 @@ export class HybridPlayback {
       this.audio.play().catch(()=>{if (this.run===run) this.fail()})
     } catch { this.fail() }
   }
-  async transfer() {
+  retryOnProgress() {
+    const p = this.player, media = p.media
+    if (!media || p.source!==media || media.paused || media.error || media.ended) return
+    const mix = p.mix, url = this.url, time = media.currentTime
+    const retry = this.retry = new AbortController()
+    media.addEventListener('timeupdate',()=>{
+      if (media.currentTime<=time || media.seeking || media.paused) return
+      retry.abort()
+      this.retry = null
+      if (p.source===media && p.mix===mix && this.url===url && !media.error && !media.ended) {
+        this.transfer(false)
+      }
+    },{signal:retry.signal})
+  }
+  async transfer(allowRetry=true) {
     const p = this.player, audio = this.audio
-    if (!p.playing || this.active || this.transition || !this.ready) return
+    if (!p.playing || this.active || this.transition || this.retry || !this.ready) return
     if ((p.buffer.duration-p.position)/p.rate<.5) return
     const attempt = this.transition = new AbortController()
     this.timeout = setTimeout(()=>{if (this.transition===attempt) this.fail()},5000)
@@ -252,9 +268,13 @@ export class HybridPlayback {
         if (this.transition!==attempt) return
         lead = Math.max(0, Math.min(.6,lead+p.position/p.rate-audio.currentTime))
       }
-      if (audio.paused || !p.playing || Math.abs(audio.currentTime-p.position/p.rate)>.075) {
-        // Preserve the prepared copy for the next intentional resume.
-        return this.stop()
+      if (audio.paused || !p.playing || (p.source===p.media && p.media.paused)) return this.stop()
+      if (Math.abs(audio.currentTime-p.position/p.rate)>.075) {
+        // Keep live audio audible. Only retry a timing mismatch, once, on
+        // actual playback progress rather than a throttled background timer.
+        this.stop()
+        if (allowRetry) this.retryOnProgress()
+        return
       }
       clearTimeout(this.timeout)
       this.transition = null
