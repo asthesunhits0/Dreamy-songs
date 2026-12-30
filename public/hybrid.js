@@ -1,7 +1,13 @@
 // Local playback only. The desktop transport and the export/story renderers
 // don't use this path. Touch support alone also matches many laptops.
+import {PlaybackHealth} from './playback-health.js'
+
+function androidDevice(device) {
+  return /\bAndroid\b/i.test(device.userAgent) || device.userAgentData?.platform==='Android'
+}
+
 export function hybridDevice(device) {
-  return /\b(Android|iPhone)\b/i.test(device.userAgent) || device.userAgentData?.platform==='Android'
+  return androidDevice(device) || /\biPhone\b/i.test(device.userAgent)
 }
 
 const settleMs = 5000
@@ -81,9 +87,11 @@ export async function playbackFile(Offline, createMix, job, duration=job.buffer.
 }
 
 export class HybridPlayback {
-  constructor(player, render) {
+  constructor(player, render, device=navigator) {
     this.player = player
     this.render = render
+    this.android = androidDevice(device)
+    if (this.android) this.health = new PlaybackHealth(player)
     // This element must never be passed to createMediaElementSource. Once
     // connected it cannot return to the system's normal playback pipeline.
     const audio = this.audio = new Audio()
@@ -98,6 +106,8 @@ export class HybridPlayback {
     // Safari can defer canplay until play() is called.
     audio.onloadedmetadata = audio.oncanplay = ()=>{
       if (!this.url || audio.currentSrc!==this.url || this.ready) return
+      // Android switches directly while hidden. Wait for decodable samples.
+      if (this.android && audio.readyState<3) return
       this.ready = true
       if (player.playing) this.transfer()
     }
@@ -118,17 +128,39 @@ export class HybridPlayback {
       if (!this.ready || audio.paused || this.transition || this.active) return
       // Lock-screen controls can restart a paused element directly.
       if (player.playing) return audio.pause()
-      this.run = {}
+      const run = this.run = {}
       player.source = audio
+      if (this.android) {
+        audio.muted = false
+        audio.addEventListener('playing',()=>this.confirmPlayback(run),{once:true})
+      }
       player.onState()
     }
+    if (this.android) {
+      document.addEventListener('visibilitychange',()=>{
+        this.health.watch()
+        if (!document.hidden || this.active || !this.ready || this.deferred) return
+        // A muted foreground probe can be blocked as the page goes hidden.
+        if (this.transition || this.retry) this.stop()
+        this.transfer(false)
+      })
+      document.getElementById?.('story-dialog')?.addEventListener('close',()=>this.suspendIdleContext())
+    }
     audio.onerror = ()=>{
-      if (this.url && audio.error) this.fail()
+      if (this.url && audio.error) this.fail(this.android && audio.error.code<=2)
     }
     document.addEventListener('freeze',()=>{
+      if (this.health) {
+        this.health.frozen = true
+        this.health.stop()
+      }
       this.frozen = this.active && !audio.paused ? this.run : null
     })
     document.addEventListener('resume',()=>{
+      if (this.health) {
+        this.health.frozen = false
+        this.health.watch()
+      }
       const resume = this.frozen && this.frozen===this.run && this.active
       this.frozen = null
       if (!resume || audio.ended || audio.error) return
@@ -138,11 +170,24 @@ export class HybridPlayback {
       const run = this.run, time = audio.currentTime
       this.resumeCheck = setTimeout(()=>{
         if (run && run===this.run && this.active && !this.frozen && !audio.paused &&
-            !audio.ended && audio.currentTime===time) this.fail()
+            !audio.ended && audio.currentTime===time) this.fail(this.android)
       },1000)
     })
   }
   get active() { return this.player.source===this.audio }
+
+  confirmPlayback(run) {
+    if (!this.android || !run || this.run!==run || !this.active || this.audio.paused || this.audio.muted) return
+    clearTimeout(this.timeout)
+    this.health.watch()
+    this.suspendIdleContext()
+  }
+  suspendIdleContext() {
+    const p = this.player
+    if (!this.active || this.audio.paused || this.audio.muted || p.mix || this.suspending ||
+        p.ctx.state!=='running' || !p.ctx.suspend || document.querySelector?.('#story-dialog[open]')) return
+    this.suspending = p.ctx.suspend().catch(()=>{}).finally(()=>{this.suspending=null})
+  }
 
   // iOS grants media playback per element. Prime the same element in the
   // original user gesture with a few milliseconds of zero-valued PCM.
@@ -187,6 +232,7 @@ export class HybridPlayback {
     clearTimeout(this.timeout)
     clearTimeout(this.resumeCheck)
     this.audio.pause()
+    if (this.android) this.audio.muted = false
   }
   clear() {
     clearTimeout(this.timer)
@@ -194,7 +240,7 @@ export class HybridPlayback {
     this.job?.abort()
     this.job = null
     this.stop()
-    this.ready = this.failed = false
+    this.ready = this.failed = this.deferred = false
     if (this.url) {
       const url = this.url
       this.url = null
@@ -203,12 +249,19 @@ export class HybridPlayback {
       URL.revokeObjectURL(url)
     }
   }
-  fail() {
+  fail(temporary=false) {
     const p = this.player
     const resume = this.active
     if (resume) p.pause()
-    this.clear()
-    this.failed = true
+    if (temporary && this.ready && this.url && (!this.audio.error || this.audio.error.code<=2)) {
+      // Keep the WAV available for a later user play/seek. Don't bounce
+      // between two decoders on a device refusing background playback.
+      this.stop()
+      this.deferred = resume || !!this.audio.error
+    } else {
+      this.clear()
+      this.failed = true
+    }
     if (resume) {
       p.play(true)
       p.onState()
@@ -217,15 +270,33 @@ export class HybridPlayback {
   // Start an already prepared song, including after pause, seek, or repeat.
   start(resumingFrozenPage=false) {
     this.tail = false
+    this.deferred = false
     const p = this.player
     const run = this.run = {}
     p.source = this.audio
     try {
+      if (this.android && this.audio.error) this.audio.load()
       this.audio.muted = false
       // After a freeze the media clock is newer than the last explicit seek.
       if (!resumingFrozenPage) this.audio.currentTime = p.offset/p.rate
-      this.audio.play().catch(()=>{if (this.run===run) this.fail()})
-    } catch { this.fail() }
+      if (this.android) {
+        clearTimeout(this.timeout)
+        this.timeout = setTimeout(()=>{
+          // A blocked play() can stay pending without ever leaving paused.
+          // A real pause cancels this run via stop() or onpause.
+          if (this.run===run && this.active && !this.health.frozen && !this.audio.ended) this.fail(true)
+        },5000)
+      }
+      this.audio.play().then(()=>this.confirmPlayback(run),error=>{
+        if (this.run!==run || this.frozen===run) return
+        if (this.android && error.name==='AbortError' && this.audio.paused) {
+          p.pause()
+          p.onState()
+          return
+        }
+        this.fail(this.android && error.name!=='NotSupportedError')
+      })
+    } catch (error) { this.fail(this.android && error.name!=='NotSupportedError') }
   }
   retryOnProgress() {
     const p = this.player, media = p.media
@@ -245,8 +316,17 @@ export class HybridPlayback {
     const p = this.player, audio = this.audio
     if (!p.playing || this.active || this.transition || this.retry || !this.ready) return
     if ((p.buffer.duration-p.position)/p.rate<.5) return
+    if (this.android && document.hidden) {
+      if (this.health.frozen || this.deferred || p.source.paused || p.source.ended || p.source.error) return
+      // Chromium may defer a muted play() indefinitely in the background.
+      // Disconnect the old graph before starting an audible element.
+      p.pause(true)
+      this.start()
+      p.onState()
+      return
+    }
     const attempt = this.transition = new AbortController()
-    this.timeout = setTimeout(()=>{if (this.transition===attempt) this.fail()},5000)
+    this.timeout = setTimeout(()=>{if (this.transition===attempt) this.fail(this.android)},5000)
     try {
       // Keep the live path audible until the independent decoder has actually
       // started and caught up. A pause, seek or edit cancels this exact attempt.
@@ -278,13 +358,14 @@ export class HybridPlayback {
       }
       clearTimeout(this.timeout)
       this.transition = null
-      p.pause()
+      p.pause(this.android)
       this.run = attempt
       p.source = audio
       audio.muted = false
+      this.confirmPlayback(attempt)
       p.onState()
-    } catch {
-      if (this.transition===attempt || this.run===attempt) this.fail()
+    } catch (error) {
+      if (this.transition===attempt || this.run===attempt) this.fail(this.android && error.name!=='NotSupportedError')
     }
   }
 }

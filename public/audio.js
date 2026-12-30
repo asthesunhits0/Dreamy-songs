@@ -162,6 +162,11 @@ export class Player {
       }
     }
     this.hybrid?.unlock()
+    await this.wakeContext()
+  }
+  async wakeContext() {
+    // A slider edit can race suspend() before the context state changes.
+    if (this.hybrid?.suspending) await this.hybrid.suspending
     if (this.ctx.state !== 'running') await this.ctx.resume()
   }
   setupMedia() {
@@ -214,7 +219,7 @@ export class Player {
     document.addEventListener('visibilitychange', () => {
       this.resumeContext()
       if (!document.hidden) this.hiddenFallback = false
-      else if (this.source === media) this.checkProgress(this.mix)
+      else if (this.source === media && !this.hybrid?.android) this.checkProgress(this.mix)
     })
     window.addEventListener('pageshow', () => this.resumeContext())
   }
@@ -234,7 +239,7 @@ export class Player {
     }, 2500)
   }
   startMedia(mix) {
-    if (document.hidden) this.checkProgress(mix)
+    if (document.hidden && !this.hybrid?.android) this.checkProgress(mix)
     this.media.play().catch(error => {
       // A delayed rejection from a seek or a system pause must never restart playback.
       if (this.mix !== mix) return
@@ -245,8 +250,9 @@ export class Player {
     })
   }
   resumeContext() {
-    if (this.source === this.media && !this.media.paused && this.ctx.state !== 'running' && !this.resuming) {
-      this.resuming = this.ctx.resume().catch(()=>{}).finally(()=>{ this.resuming = null })
+    const live = this.source && (this.source===this.media ? !this.media.paused : this.hybrid?.android && this.mix)
+    if (live && this.ctx.state !== 'running' && !this.resuming) {
+      this.resuming = this.wakeContext().catch(()=>{}).finally(()=>{ this.resuming = null })
     }
   }
   releaseMedia() {
@@ -261,7 +267,7 @@ export class Player {
     // Once the browser has blocked native playback in the background, keep
     // the queue moving without a fresh stall on each track or seek.
     this.hiddenFallback = document.hidden
-    this.pause()
+    this.pause(this.hybrid?.android && this.hybrid.ready)
     this.releaseMedia()
     // Prefer the independent decoder if this exact mix is already rendered.
     this.play(!this.hybrid?.ready)
@@ -314,6 +320,7 @@ export class Player {
       if (this.source === this.media) this.media.playbackRate = this.rate
       else this.source.playbackRate.setValueAtTime(this.rate, this.startedAt)
       this.mix.update(settings)
+      this.hybrid?.health?.watch()
     }
   }
   play(useBuffer = false) {
@@ -323,7 +330,7 @@ export class Player {
     if (!useBuffer && this.hybrid?.ready) return this.hybrid.start()
     this.hybrid?.schedule()
     const ctx = this.ctx
-    if (this.hybrid && ctx.state!=='running') ctx.resume().catch(()=>{})
+    if (this.hybrid) this.wakeContext().catch(()=>{})
     const mix = this.mix = createMix(ctx, this.settings, this.master)
     this.startedAt = ctx.currentTime
     mix.output.gain.setValueAtTime(0, this.startedAt)
@@ -353,8 +360,10 @@ export class Player {
       source.start(this.startedAt, this.offset)
       mix.startSurface(this.offset / this.rate)
     }
+    this.hybrid?.health?.watch()
   }
   finish(mix) {
+    this.hybrid?.health?.stop()
     clearTimeout(this.stallCheck)
     if (this.source === this.media) this.mediaNode.disconnect()
     if (this.hybrid?.transition || this.hybrid?.retry) this.hybrid.stop()
@@ -366,7 +375,8 @@ export class Player {
     }, 4700)
     this.onEnded()
   }
-  pause() {
+  pause(handoff=false) {
+    this.hybrid?.health?.stop()
     clearTimeout(this.stallCheck)
     this.offset = this.position
     const source = this.source
@@ -375,6 +385,8 @@ export class Player {
     const mix = this.mix
     if (!mix) return
     this.mix = null
+    // A scheduled fade alone leaves the effect tail audible under the WAV.
+    if (handoff) mix.output.disconnect()
     const t = this.ctx.currentTime
     mix.output.gain.cancelScheduledValues(t)
     mix.output.gain.setTargetAtTime(0, t, .006)

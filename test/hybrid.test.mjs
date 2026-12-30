@@ -12,10 +12,10 @@ test('hybrid playback is limited to Android and iPhone, including installed apps
   }
 })
 
-async function setup(t,render=async()=>new Blob(['mix'])) {
+async function setup(t,render=async()=>new Blob(['mix']),device) {
   globalThis.document = new EventTarget()
   globalThis.window = {}
-  globalThis.Audio = class {
+  globalThis.Audio = class extends EventTarget {
     currentTime=0
     paused=true
     pause() { this.paused=true }
@@ -27,8 +27,9 @@ async function setup(t,render=async()=>new Blob(['mix'])) {
   const p=new Player({on:true,speed:80,eq:[0,0,0,0,0]},()=>{})
   p.ctx={sampleRate:44100,currentTime:0,state:'running'}
   p.buffer={duration:80}
-  p.hybrid=new HybridPlayback(p,render)
+  p.hybrid=new HybridPlayback(p,render,device)
   t.after(()=>{
+    p.hybrid.health?.stop()
     p.hybrid.clear()
     delete globalThis.Audio
     delete globalThis.document
@@ -235,7 +236,7 @@ function liveElement(p) {
   p.media = p.source = media
   p.mediaNode = {disconnect() {}}
   p.mix = {
-    output:{gain:{cancelScheduledValues() {}, setTargetAtTime() {}}},
+    output:{gain:{cancelScheduledValues() {}, setTargetAtTime() {}}, disconnect() {}},
     dispose() {}, update() {}, stopSurface() {}
   }
   document.hidden = true
@@ -402,4 +403,196 @@ test('a stale stall check cannot switch a replacement track',async t=>{
   t.mock.timers.tick(2500)
   assert.equal(p.source,next)
   assert.equal(p.hybrid.active,false)
+})
+
+async function android(t) {
+  t.mock.timers.enable({apis:['setTimeout']})
+  const p=await setup(t,undefined,{userAgent:'Android'})
+  const h=p.hybrid
+  const live=liveElement(p)
+  h.url=h.audio.currentSrc=URL.createObjectURL(new Blob(['wav']))
+  h.ready=true
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  function advance(ms) {
+    now+=ms
+    t.mock.timers.tick(ms)
+  }
+  return {p,h,live,advance}
+}
+
+test('hidden Android waits for playable samples and disconnects live before audible play',async t=>{
+  const {p,h,live}=await android(t)
+  const events=[]
+  h.ready=false
+  p.mix.output.disconnect=()=>events.push('disconnect')
+  h.audio.play=async()=>{
+    events.push(h.audio.muted?'muted':'audible')
+    assert.equal(live.paused,true)
+    h.audio.paused=false
+  }
+  p.ctx.suspend=async()=>{events.push('suspend');p.ctx.state='suspended'}
+  h.audio.readyState=1
+  h.audio.onloadedmetadata()
+  assert.equal(h.ready,false)
+  h.audio.readyState=3
+  h.audio.oncanplay()
+  await Promise.resolve()
+  assert.deepEqual(events,['disconnect','audible','suspend'])
+  assert.equal(h.active,true)
+  assert.equal(p.position,12)
+})
+
+test('hiding during a muted probe cancels it without losing the unmuted run',async t=>{
+  const {h,live}=await android(t)
+  document.hidden=false
+  const pending=Promise.withResolvers()
+  const starts=[]
+  h.audio.play=()=>{
+    starts.push(h.audio.muted)
+    h.audio.paused=false
+    return h.audio.muted?pending.promise:Promise.resolve()
+  }
+  const probe=h.transfer()
+  document.hidden=true
+  document.dispatchEvent(new Event('visibilitychange'))
+  pending.reject(new Error('old probe'))
+  await probe
+  assert.deepEqual(starts,[true,false])
+  assert.equal(live.paused,true)
+  assert.equal(h.active,true)
+  assert.equal(h.audio.muted,false)
+})
+
+test('a foreground timeout keeps the live path and the prepared WAV for replay',async t=>{
+  const {h,live,p,advance}=await android(t)
+  const url=h.url
+  document.hidden=false
+  const pending=Promise.withResolvers()
+  h.audio.play=()=>pending.promise
+  const probe=h.transfer()
+  advance(5100)
+  pending.reject(new Error('expired'))
+  await probe
+  assert.equal(h.url,url)
+  assert.equal(h.ready,true)
+  assert.equal(p.source,live)
+  assert.equal(live.paused,false)
+  p.pause()
+  h.audio.play=async()=>{h.audio.paused=false}
+  p.play()
+  assert.equal(h.active,true)
+  assert.equal(h.audio.muted,false)
+})
+
+test('temporary background denial uses buffer once and keeps WAV until an edit',async t=>{
+  const {p,h}=await android(t)
+  const url=h.url, calls=[]
+  p.play=force=>calls.push(force)
+  h.audio.play=async()=>{throw new DOMException('temporary','NotAllowedError')}
+  await h.transfer()
+  assert.deepEqual(calls,[true])
+  assert.equal(p.offset,12)
+  assert.equal(h.url,url)
+  assert.equal(h.ready,true)
+  assert.equal(h.deferred,true)
+  p.update({...p.settings,speed:93})
+  assert.equal(h.url,null)
+  await assert.rejects(fetch(url))
+})
+
+for (const pause of [false,true]) {
+  test(`blocked Android start ${pause?'respects explicit pause':'falls back even if paused stays true'}`,async t=>{
+    const {p,h,advance}=await android(t)
+    const pending=Promise.withResolvers(), calls=[]
+    p.play=force=>calls.push(force)
+    h.audio.play=()=>pending.promise
+    await h.transfer()
+    assert.equal(h.audio.paused,true)
+    if (pause) p.pause()
+    advance(5100)
+    pending.resolve()
+    await Promise.resolve()
+    assert.deepEqual(calls,pause?[]:[true])
+    assert.equal(h.active,false)
+    assert.equal(h.ready,true)
+    assert.equal(p.offset,12)
+  })
+}
+
+test('clock monitoring allows jitter, then detects sustained slow progress at 0.8x',async t=>{
+  const {p,h,live,advance}=await android(t)
+  h.health.watch()
+  for (const delta of [2,1,2,1]) {
+    live.currentTime+=delta
+    advance(2500)
+    assert.equal(p.source,live)
+  }
+  live.currentTime+=1
+  advance(2500)
+  assert.deepEqual(h.health.lastIssue,{reason:'slow',actual:1,expected:2,source:'media'})
+  assert.equal(h.active,true)
+})
+
+test('WAV monitoring uses source seconds with suspended context and ignores the decay tail',async t=>{
+  const {p,h,advance}=await android(t)
+  await h.transfer()
+  p.ctx.state='suspended'
+  for (const delta of [2.5,2.5,70,12]) {
+    h.audio.currentTime+=delta
+    advance(2500)
+  }
+  advance(2500)
+  assert.equal(h.active,true)
+  assert.equal(h.health.lastIssue,undefined)
+  assert.equal(p.position,80)
+})
+
+test('native slowdown falls back once and does not use Web Audio statistics',async t=>{
+  const {p,h,advance}=await android(t)
+  const calls=[]
+  p.play=force=>calls.push(force)
+  p.ctx.playbackStats={totalDuration:0,underrunEvents:0,underrunDuration:0}
+  await h.transfer()
+  for (let i=0;i<2;i++) {
+    h.audio.currentTime+=1
+    p.ctx.playbackStats.totalDuration+=2
+    p.ctx.playbackStats.underrunEvents+=3
+    p.ctx.playbackStats.underrunDuration+=.2
+    advance(2500)
+  }
+  assert.equal(h.health.lastIssue.reason,'slow')
+  assert.equal(h.health.lastIssue.source,'wav')
+  assert.equal(h.health.lastUnderruns,undefined)
+  assert.deepEqual(calls,[true])
+  assert.equal(h.ready,true)
+})
+
+test('Web Audio stats report fresh deltas, without treating stale counters as new glitches',async t=>{
+  const {p,h,live,advance}=await android(t)
+  const stats=p.ctx.playbackStats={totalDuration:5,underrunEvents:5,underrunDuration:1}
+  h.health.watch()
+  live.currentTime+=2
+  advance(2500)
+  assert.equal(h.health.lastUnderruns,undefined)
+  Object.assign(stats,{totalDuration:9,underrunEvents:8,underrunDuration:1.125})
+  live.currentTime+=2
+  advance(2500)
+  assert.deepEqual(h.health.lastUnderruns,{events:3,seconds:.125})
+  assert.equal(h.health.lastIssue.reason,'underrun')
+  assert.equal(h.active,true)
+})
+
+test('a pending context suspension cannot swallow a subsequent live wake',async t=>{
+  const {p,h}=await android(t)
+  const pending=Promise.withResolvers()
+  p.ctx.suspend=async()=>{await pending.promise;p.ctx.state='suspended'}
+  p.ctx.resume=async()=>{p.ctx.state='running'}
+  await h.transfer()
+  assert.ok(h.suspending)
+  p.pause()
+  const wake=p.wakeContext()
+  pending.resolve()
+  await wake
+  assert.equal(p.ctx.state,'running')
 })

@@ -121,7 +121,8 @@ async function requestPlayback(shouldPlay) {
   setPlaybackUI()
 }
 async function startRequestedTrack(request) {
-  if (!intent || !await unlock()) return
+  if (!intent) return
+  if (!(engine.hybrid?.android && engine.hybrid.ready) && !await unlock()) return
   if (intent && request === requestID) engine.play()
 }
 async function unlock() {
@@ -316,7 +317,7 @@ function addFiles(files) {
 }
 
 document.querySelectorAll('.add-song').forEach(button => button.onclick = () => {
-  unlock()
+  if (!(engine.hybrid?.android && engine.hybrid.active)) unlock()
   id('files').click()
 })
 id('files').onchange = event => {
