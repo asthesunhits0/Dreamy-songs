@@ -15,8 +15,9 @@ async function loadImage(src) {
 export async function storyArt(canvas, track, duration) {
   const W = 1080,
     H = 1920
+  const dark = document.documentElement.dataset.wallpaper === 'dark'
   const [sky, disc, atlas, cover] = await Promise.all([
-    loadImage('./media/mobile-sky.webp'),
+    loadImage(dark ? './media/night-sky.webp' : './media/day-sky.webp'),
     loadImage('./icons/cd-512.png'),
     loadImage('./media/sprites.webp'),
     loadImage(track.art).catch(() => loadImage('./media/dusk.webp')),
@@ -173,7 +174,10 @@ export async function storyArt(canvas, track, duration) {
   let stars = []
   function drawBase(sky, disc, atlas) {
     c.imageSmoothingEnabled = false
-    c.drawImage(sky, 0, 0, W, H)
+    // Match the desktop's centered cover crop without stretching the clouds.
+    const scale = Math.max(W / sky.naturalWidth, H / sky.naturalHeight)
+    const w = sky.naturalWidth * scale, h = sky.naturalHeight * scale
+    c.drawImage(sky, (W - w) / 2, (H - h) / 2, w, h)
     c.imageSmoothingEnabled = true
     c.save()
     c.translate(0, 86)
