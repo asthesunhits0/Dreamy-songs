@@ -61,3 +61,43 @@ An anonymous response with `user: null` confirms the function can see the config
 - Each account can store up to 100 tracks or 100 MiB. Each song can be up to 24 MiB. Transfer uses 3 MiB parts. Incomplete uploads expire after an hour and their audio is reclaimed when a new upload starts.
 - Uploads support MP3, AAC, WAV, M4A, FLAC and Ogg. Playback depends on the browser's audio codecs.
 - The app sets aside up to 350 MiB for audio across all users. Account records, indexes and other database overhead use additional space. Monitor storage, compute and transfer quotas on Neon and Vercel. Local playback still works when uploads reach the shared limit.
+
+### Optional private Cloudflare R2 audio storage
+
+The default deployment uses the existing Neon audio store. The R2 mode keeps
+authentication, library ownership and playlists in Neon. The same authenticated
+API serves 3 MiB chunks using server-signed requests. No public bucket,
+browser credentials, CORS configuration or new browser release is needed.
+
+Use a dedicated private Standard bucket with no public domain or expiration
+rules. Scope an Object Read & Write token to that bucket only. Set these
+server variables in the matching Vercel environment, keeping previews and
+production on separate databases and buckets.
+
+- `DRIFT_R2_ACCOUNT_ID` is the Cloudflare account ID.
+- `DRIFT_R2_BUCKET` is the bucket name, e.g. `drift-songs`.
+- `DRIFT_R2_ACCESS_KEY_ID` and `DRIFT_R2_SECRET_ACCESS_KEY` are the S3 credentials.
+- `DRIFT_AUDIO_STORE=r2` enables the new store on redeploy.
+
+After activation, use a private test account to check an upload, play it
+back and remove it. Legacy audio continues to load from Neon. Never roll back
+to a Neon-only release after R2-only uploads exist without restoring those
+parts to Neon first.
+
+Run the following operator commands only with the matching database and R2
+environment injected into a trusted shell. No credentials belong in Git.
+
+1. `node tools/r2.mjs status` reports aggregate counts only.
+2. `node tools/r2.mjs copy` copies completed Neon parts, reads them back and verifies
+   their SHA-256 digests. Repeat to verify existing copies. No source is removed.
+3. After checking playback and confirming retention requirements, the separate
+   `node tools/r2.mjs prune-verified` command rechecks each copy against the source
+   before removing the matching Neon part. It stops on mismatch.
+4. `node tools/r2.mjs cleanup` reclaims a batch of stale reservations or abandoned
+   objects. New uploads also trigger cleanup.
+
+The application limits tracked reservations to 9 billion bytes, 900,000 PUTs
+and 9 million GETs per UTC month. The volume cap includes incomplete objects.
+These thresholds cover this application only. Check Cloudflare account-wide
+storage and operation usage separately. Other buckets, tools and billing cycle
+differences may still incur charges. Vercel transfer limits still apply.

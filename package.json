@@ -16,6 +16,7 @@
     "@mediabunny/flac-encoder": "1.66.8",
     "@mediabunny/mp3-encoder": "1.66.8",
     "@neondatabase/serverless": "1.2.2",
+    "aws4fetch": "1.0.20",
     "client-zip": "2.6.0",
     "mediabunny": "1.66.8"
   },

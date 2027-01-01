@@ -18,7 +18,7 @@ const migrations = [
 ]
 
 // The store receives only server-generated keys. The UI never sees SQL credentials.
-function parseKey(key) {
+export function parseKey(key) {
   const account = /^drift\/v1\/accounts\/([0-9a-f]{64})$/.exec(key)
   if (account) return [account[1]]
   const audio = /^drift\/v1\/audio\/([0-9a-f]{64})\/([0-9a-f-]{36})\/([0-7])$/.exec(key)

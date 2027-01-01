@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createHandler } from '../server/app.js'
 import { openStore } from '../server/local-store.js'
 import { PGlite } from '@electric-sql/pglite'
+import { r2Client } from '../server/r2.js'
+import { r2Store } from '../server/r2-store.js'
 import { postgresStore } from '../server/postgres.js'
 import { Conflict, StorageFull } from '../server/store.js'
 
@@ -14,12 +16,16 @@ function multipartAudio() {
 }
 const user = {name:'Sky_1',password:'a test passphrase'}
 const origin = 'https://drift.test'
+// Give independent test clients distinct addresses so the process-wide login
+// throttle still applies without coupling the storage engine suites.
+let nextClient=10
 function client(handle) {
+  const ip='192.0.2.'+nextClient++
   let cookie=''
   const call = async (op,data,query={},method=data?'POST':'GET',custom={}) => {
     const params=new URLSearchParams({op,...query})
     const response=await handle(new Request(origin+'/api/drift?'+params,{
-      method, headers:{'x-drift':'1',cookie,origin,'content-type':'application/json',...custom},
+      method, headers:{'x-drift':'1','x-real-ip':ip,cookie,origin,'content-type':'application/json',...custom},
       body:data ? Buffer.isBuffer(data) ? data : JSON.stringify(data) : null
     }))
     const auth=response.headers.get('set-cookie')
@@ -31,23 +37,32 @@ function client(handle) {
   }
   return call
 }
-async function postgres(t, budget) {
+async function postgres(t, budget, objects) {
   const db=new PGlite()
   t.after(()=>db.close())
-  const store=postgresStore(
-    async (text,params)=>(await db.query(text,params)).rows,
-    steps=>db.transaction(async tx=>{
-      const results=[]
-      for (const [text,params] of steps) results.push((await tx.query(text,params)).rows)
-      return results
-    }),budget
-  )
+  const query=async (text,params)=>(await db.query(text,params)).rows
+  const transaction=steps=>db.transaction(async tx=>{
+    const results=[]
+    for (const [text,params] of steps) results.push((await tx.query(text,params)).rows)
+    return results
+  })
+  const store=r2Store(postgresStore(query,transaction,budget),query,transaction,objects)
   return {store,db}
 }
 
-for (const engine of ['SQLite','Postgres']) {
+for (const engine of ['SQLite','Postgres','Postgres + simulated R2']) {
 test(engine+' private accounts, integrity of multi-part playback, quota and revocation',async t=>{
-  const store=engine==='Postgres' ? (await postgres(t)).store : openStore(':memory:')
+  const bucket=new Map()
+  const objects=engine.includes('R2') ? r2Client({
+    DRIFT_AUDIO_STORE:'r2',DRIFT_R2_BUCKET:'drift-test',DRIFT_R2_ACCOUNT_ID:'0'.repeat(32),
+    DRIFT_R2_ACCESS_KEY_ID:'test',DRIFT_R2_SECRET_ACCESS_KEY:'test'
+  },async request=>{
+    if (request.method==='PUT') bucket.set(request.url,await request.arrayBuffer())
+    if (request.method==='DELETE') bucket.delete(request.url)
+    if (request.method==='GET') return new Response(bucket.get(request.url))
+    return new Response(null,{status:204})
+  }) : null
+  const store=engine==='SQLite' ? openStore(':memory:') : (await postgres(t,undefined,objects)).store
   if (store.close) t.after(()=>store.close())
   const handle=createHandler(store)
   const a=client(handle), b=client(handle)
@@ -73,6 +88,7 @@ test(engine+' private accounts, integrity of multi-part playback, quota and revo
   for(let offset=0;offset<bytes.length;offset+=partSize) {
     assert.equal((await a('part',bytes.subarray(offset,offset+partSize),{id,part:offset/partSize},'PUT')).status,201)
   }
+  if (objects) assert.equal(bucket.size,2)
   const finish=await a('finish',null,{id},'POST')
   assert.equal(finish.status,201)
   assert.equal(finish.body.song.type,'audio/mpeg')
@@ -89,6 +105,7 @@ test(engine+' private accounts, integrity of multi-part playback, quota and revo
   for(let part=0;part*partSize<bytes.length;part++)parts.push((await a('audio',null,{id,part})).body)
   assert.deepEqual(Buffer.concat(parts),bytes)
   assert.equal((await a('remove',null,{id},'DELETE')).status,200)
+  assert.equal(bucket.size,0)
   assert.equal((await a('audio',null,{id,part:0})).status,404)
   assert.deepEqual((await a('songs')).body.songs,[])
 })
@@ -117,7 +134,7 @@ test('Invalid and canceled uploads never become playable',async t=>{
   const store=openStore(':memory:')
   t.after(()=>store.close())
   const call=client(createHandler(store))
-  await call('register',user)
+  assert.equal((await call('register',user)).status,201)
   const {id}=(await call('start',{title:'fake.mp3',size:100})).body
   await call('part',Buffer.alloc(100),{id,part:0},'PUT')
   assert.equal((await call('finish',null,{id},'POST')).status,415)
