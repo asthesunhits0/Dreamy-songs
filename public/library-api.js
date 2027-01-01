@@ -1,8 +1,9 @@
 let partSize
-async function call(op,method='GET',{data,query={},signal,binary=false}={}) {
+async function call(op,method='GET',{data,query={},signal,binary=false,owner}={}) {
   if (navigator.onLine===false) throw new Error('Your library needs internet. Use Add Song to play local files offline.')
   const params=new URLSearchParams({op,...query})
   const headers={'X-Drift':'1'}
+  if (owner) headers['X-Drift-Account']=owner
   let body=data
   if (data && !(data instanceof Blob)) {
     body=JSON.stringify(data)
@@ -23,21 +24,24 @@ export const session=()=>call('session')
 export const login=(name,password)=>call('login','POST',{data:{name,password}})
 export const register=(name,password)=>call('register','POST',{data:{name,password}})
 export const logout=()=>call('logout','POST')
-export const listSongs=async()=> (await call('songs')).songs
+export const listSongs=async owner=> (await call('songs','GET',{owner})).songs
+export const getPlaylists=(owner,signal)=>call('playlists','GET',{owner,signal})
+export const savePlaylists=(owner,data,signal)=>call('syncPlaylists','POST',{data,owner,signal})
 export const deleteSong=id=>call('remove','DELETE',{query:{id}})
 
-export async function upload(file,{title,artist},progress,signal) {
-  const {id,partSize}=await call('start','POST',{data:{title,artist,size:file.size},signal})
+export async function upload(file,{title,artist,fileKey},progress,signal,owner) {
+  const {id,partSize,song}=await call('start','POST',{data:{title,artist,fileKey,size:file.size},signal,owner})
+  if (song) return song
   try {
     for(let start=0;start<file.size;start+=partSize) {
-      await call('part','PUT',{query:{id,part:start/partSize},data:file.slice(start,start+partSize,'application/octet-stream'),signal})
+      await call('part','PUT',{query:{id,part:start/partSize},data:file.slice(start,start+partSize,'application/octet-stream'),signal,owner})
       progress(Math.min(0.96,(start+partSize)/file.size))
     }
-    const result=await call('finish','POST',{query:{id},signal})
+    const result=await call('finish','POST',{query:{id},signal,owner})
     progress(1)
     return result.song
   } catch (error) {
-    await call('cancel','DELETE',{query:{id}}).catch(()=>{})
+    await call('cancel','DELETE',{query:{id},owner}).catch(()=>{})
     throw error
   }
 }

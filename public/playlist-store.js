@@ -32,22 +32,28 @@ function fileKeys(lists) {
 
 // Read-modify-write inside a single transaction so two tabs can't overwrite
 // unrelated edits. Remove unreferenced files in the same commit.
-export async function playlists(owner,change) {
+export async function playlists(owner,change,withBase=false) {
   const db=await open()
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(['lists','audio'],change?'readwrite':'readonly')
     const store=tx.objectStore('lists')
     const audio=tx.objectStore('audio')
+    const snapshot=withBase && store.get(['base',owner])
     const req=store.get(owner)
     let lists, failure
     req.onsuccess=()=>{
       lists=req.result || []
-      if (!change) return
+      const base=withBase && (snapshot.result || {revision:null,lists:[]})
+      if (!change) {
+        if (withBase) lists={lists,base}
+        return
+      }
       try {
         const before=fileKeys(lists)
         change(lists,(key,file)=>{
           if (!before.has(key)) audio.put(file,[owner,key])
-        })
+        },base)
+        if (withBase) store.put(base,['base',owner])
         const after=fileKeys(lists)
         for (const key of before) if (!after.has(key)) audio.delete([owner,key])
         store.put(lists,owner)
@@ -83,4 +89,40 @@ export function addEntries(list,songs,settings,saveFile) {
     list.tracks.push({entryId:crypto.randomUUID(),listId:list.id,cloud,fileKey,title,artist,duration,
       mix:copyMix(song.mix || settings)})
   }
+}
+
+// Explicit import copies guest playlists, leaving the guest originals intact.
+// Copy the stored representation directly, including WebKit byte fallbacks.
+export async function importGuests(owner,ids) {
+  if (!owner) throw new Error('Sign in first.')
+  const db=await open()
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['lists','audio'],'readwrite')
+    const lists=tx.objectStore('lists'), audio=tx.objectStore('audio')
+    const guests=lists.get(''), mine=lists.get(owner)
+    let copied=[]
+    mine.onsuccess=()=>{
+      const existing=mine.result || []
+      for (const list of guests.result || []) {
+        if (!ids.includes(list.id) || existing.some(other=>other.id===list.id)) continue
+        const name=list.name
+        for (let i=2;existing.some(l=>l.name.toLowerCase()===list.name.toLowerCase());i++) {
+          list.name=name.slice(0,50).replace(/[\uD800-\uDBFF]$/,'')+' ('+i+')'
+        }
+        list.tracks=list.tracks.filter(track=>track.fileKey && !track.cloud)
+        existing.push(list)
+        copied.push(list)
+      }
+      for (const key of fileKeys(copied)) {
+        const source=audio.get(['',key])
+        source.onsuccess=()=>{
+          if (!source.result) return tx.abort()
+          audio.put(source.result,[owner,key])
+        }
+      }
+      lists.put(existing,owner)
+    }
+    tx.oncomplete=()=>resolve(copied)
+    tx.onabort=()=>reject(tx.error || new Error('Could not copy playlists. Guest originals are still available.'))
+  })
 }

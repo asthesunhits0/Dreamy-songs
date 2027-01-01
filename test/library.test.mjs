@@ -137,3 +137,58 @@ test('Unconfigured deployments return a clear error without accepting credential
   const request=client(createHandler(null))
   assert.equal((await request('register',user)).status,503)
 })
+
+for (const engine of ['SQLite','Postgres']) {
+test(engine+' playlist sync checks session, song ownership, revision, mix integrity and deletion',async t=>{
+  const store=engine==='Postgres' ? (await postgres(t)).store : openStore(':memory:')
+  if (store.close) t.after(()=>store.close())
+  const handle=createHandler(store)
+  const a=client(handle), b=client(handle), other=client(handle)
+  const headers={'X-Drift-Account':user.name}
+  const read=who=>who('playlists',null,{},'GET',headers)
+  const write=(data,who=a,name=user.name)=>who('syncPlaylists',data,{},'POST',{'X-Drift-Account':name})
+  assert.equal((await read(a)).status,401)
+  const ip={'x-real-ip':engine==='Postgres'?'192.0.2.2':'192.0.2.1'}
+  assert.equal((await a('register',user,{},'POST',ip)).status,201)
+  assert.equal((await other('register',{...user,name:'Other'},{},'POST',ip)).status,201)
+  assert.equal((await read(other)).status,401)
+  assert.equal((await a('playlists')).status,401)
+  assert.deepEqual((await read(a)).body,{revision:null,lists:[],songs:[]})
+  const bytes=multipartAudio().subarray(0,417*8)
+  const file={title:'test',size:bytes.length,fileKey:crypto.randomUUID()}
+  const start=()=>a('start',file,{},'POST',headers)
+  const {id}=(await start()).body
+  const parallel=(await start()).body
+  assert.equal((await a('part',bytes,{id,part:0},'PUT',headers)).status,201)
+  assert.equal((await a('finish',null,{id},'POST',headers)).status,201)
+  assert.equal((await a('finish',null,{id:parallel.id},'POST',headers)).body.song.id,id)
+  assert.equal((await start()).body.song.id,id)
+  const mix={name:'Daydream',icon:'cloud',speed:86,eqOn:true,on:false,eq:[1,2,-3,4,5],
+    reverb:40,echo:50,warmth:10,vinyl:14,boost:17}
+  const track={entryId:crypto.randomUUID(),songId:id,mix}
+  const data={revision:null,lists:[{id:crypto.randomUUID(),name:'ليلي',tracks:[track]}]}
+  assert.equal((await write(data,other,'Other')).status,400)
+  assert.equal((await write(data,other)).status,401)
+  for (const invalid of [{name:'bad'},{eq:[13,0,0,0,0]},{speed:10},{boost:-1},{on:1}]) {
+    const bad=structuredClone(data)
+    Object.assign(bad.lists[0].tracks[0].mix,invalid)
+    assert.equal((await write(bad)).status,400)
+  }
+  const saved=await write(data)
+  assert.equal(saved.status,200)
+  assert.equal(saved.body.songs.length,1)
+  assert.equal((await write(data)).status,409)
+  assert.equal((await b('login',user,{},'POST',ip)).status,200)
+  const second=(await read(b)).body
+  assert.deepEqual(second,saved.body)
+  assert.deepEqual(second.lists[0].tracks,[track])
+  const {revision,lists}=second
+  const concurrent=await Promise.all([write({revision,lists}),write({revision,lists},b)])
+  assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409])
+  assert.equal((await a('remove',null,{id},'DELETE')).status,200)
+  const cleared=(await read(b)).body
+  assert.notEqual(cleared.revision,revision)
+  assert.deepEqual(cleared.lists[0].tracks,[])
+  assert.deepEqual(cleared.songs,[])
+})
+}

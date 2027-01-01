@@ -6,7 +6,7 @@ const mb = size => (size / 1048576).toFixed(1).replace(/\.0$/,'')+' MB'
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
 const loginForm = id('library-form')
 
-export function setupLibrary({play,enqueue,remove,queued,notify,onAccount}) {
+export function setupLibrary({play,enqueue,remove,queued,notify,onAccount,beforeLogout}) {
   const dialog = id('library-dialog')
   const picker = id('library-files')
   const status = id('library-status')
@@ -185,6 +185,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify,onAccount}) {
     })
   }
   id('library-logout').onclick=()=>run(async()=>{
+    await beforeLogout()
     await api.logout()
     signedOut()
     auth()

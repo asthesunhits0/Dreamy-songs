@@ -1,5 +1,6 @@
 import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
+import {setPlaylists,unlinkSong,validId} from './playlists.js'
 import {detectAudio} from './audio-type.js'
 import {Conflict, StorageFull} from './store.js'
 
@@ -37,9 +38,9 @@ async function readBody(request,max) {
   }
   return Buffer.concat(chunks,length)
 }
-async function bodyJSON(request) {
+async function bodyJSON(request,limit=4096) {
   requireThat(request.headers.get('content-type')?.split(';')[0]==='application/json',415,'Expected JSON.')
-  const bytes=await readBody(request,4096)
+  const bytes=await readBody(request,limit)
   let value
   try { value=JSON.parse(bytes.toString()) } catch {}
   requireThat(value && typeof value==='object' && !Array.isArray(value),400,'Invalid data.')
@@ -107,7 +108,7 @@ async function authenticate(store,request,signup,cookie,ip) {
   return json(metadata(record.user),signup?201:200,{'Set-Cookie':cookie(uid+'.'+secret)})
 }
 
-const verbs={session:'GET',register:'POST',login:'POST',logout:'POST',songs:'GET',start:'POST',part:'PUT',finish:'POST',cancel:'DELETE',remove:'DELETE',audio:'GET'}
+const verbs={playlists:'GET',syncPlaylists:'POST',session:'GET',register:'POST',login:'POST',logout:'POST',songs:'GET',start:'POST',part:'PUT',finish:'POST',cancel:'DELETE',remove:'DELETE',audio:'GET'}
 export function createHandler(store,{local=false}={}) {
   const cookieName=local?'drift-local':'__Host-drift'
   const cookie=value=>cookieName+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+(value?sessionSeconds:0)+(local?'':'; Secure')
@@ -140,9 +141,27 @@ export function createHandler(store,{local=false}={}) {
         return json(metadata(null),200,{'Set-Cookie':cookie('')})
       }
       requireThat(user,401,'Please sign in to use your library.')
+      const expected=request.headers.get('X-Drift-Account')
+      if (expected!==null || op==='playlists' || op==='syncPlaylists') {
+        requireThat(expected===user.name,401,'Your session changed. Sign in again.')
+      }
+      if (op==='playlists' || op==='syncPlaylists') {
+        if (op==='syncPlaylists') {
+          setPlaylists(user,await bodyJSON(request,512*1024),requireThat)
+          await save(store,uid,record)
+        }
+        return json({revision:user.playlistRevision || null,lists:user.playlists || [],songs:user.songs})
+      }
       if (op==='songs') return json({songs:user.songs})
       if (op==='start') {
         const data=await bodyJSON(request)
+        // A retry or another playlist can refer to the same approved device file.
+        const source=expected && data.fileKey
+        if (source) {
+          requireThat(validId(source),400,'Invalid file reference.')
+          const existing=user.songs.find(song=>song.playlistSource===source)
+          if (existing) return json({song:existing})
+        }
         const size=data.size
         requireThat(Number.isSafeInteger(size) && size>0 && size<=maxSongBytes,413,'Choose a song up to 24 MB.')
         const title=clean(data.title,160)
@@ -157,6 +176,7 @@ export function createHandler(store,{local=false}={}) {
         const used=[...user.songs,...user.pending].reduce((n,s)=>n+s.size,0)
         requireThat(user.songs.length+user.pending.length<100 && used+size<=maxLibraryBytes,413,'Library limit reached. Delete a track to free up space.')
         const upload={id:randomUUID(),title,artist:clean(data.artist,120),size,expires:now+3600000}
+        if (source) upload.playlistSource=source
         user.pending.push(upload)
         await save(store,uid,record)
         return json({id:upload.id,partSize},201)
@@ -168,7 +188,10 @@ export function createHandler(store,{local=false}={}) {
       requireThat(song,404,'Song not found.')
       const paths=partPaths(uid,song)
       if (op==='remove' || op==='cancel') {
-        if (finished) user.songs=user.songs.filter(s=>s!==song)
+        if (finished) {
+          user.songs=user.songs.filter(s=>s!==song)
+          unlinkSong(user,id)
+        }
         else user.pending=user.pending.filter(s=>s!==song)
         await save(store,uid,record)
         await store.remove(paths)
@@ -189,6 +212,14 @@ export function createHandler(store,{local=false}={}) {
         await store.write(paths[index],bytes)
         return json({ok:true},201)
       }
+      // Two tabs may have started uploading the same local file before either finished.
+      const existing=song.playlistSource && user.songs.find(s=>s.playlistSource===song.playlistSource)
+      if (existing) {
+        user.pending=user.pending.filter(s=>s!==song)
+        await save(store,uid,record)
+        await store.remove(paths)
+        return json({song:existing})
+      }
       const pieces=await Promise.all(paths.map(key=>store.read(key)))
       requireThat(pieces.every(Boolean),409,'Upload incomplete. Please retry.')
       const combined=Buffer.concat(pieces.map(p=>p.bytes))
@@ -200,6 +231,7 @@ export function createHandler(store,{local=false}={}) {
         throw new HttpError(415,'Choose a valid MP3, WAV, M4A, AAC, FLAC or Ogg song.')
       }
       const track={id,title:song.title,artist:song.artist,size:song.size,type,createdAt:Date.now()}
+      if (song.playlistSource) track.playlistSource=song.playlistSource
       user.songs.unshift(track)
       await save(store,uid,record)
       return json({song:track},201)

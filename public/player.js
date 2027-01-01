@@ -190,7 +190,7 @@ async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
     if (active === track) audio = engine.buffer
     else {
       if (track.cloud || track.entryId) {
-        source ??= await (track.cloud ? songFile(track.cloud) : playlists.file(track))
+        source ??= await (track.entryId && track.fileKey ? playlists.file(track) : songFile(track.cloud))
         if (request !== requestID) return
         const tags = await readTags(source)
         if (request !== requestID) return
@@ -663,7 +663,7 @@ async function exportPlaylist(data,format,signal) {
     return await playlistZip(tracks,format,signal,async (track,onProgress)=>{
       let buffer=data.buffer
       if (track.entryId!==data.track.entryId) {
-        const file=await (track.cloud?songFile(track.cloud,signal):playlists.file(track))
+        const file=await (track.fileKey?playlists.file(track):songFile(track.cloud,signal))
         if (signal.aborted) return
         buffer=await decode(await file.arrayBuffer())
       }
@@ -803,6 +803,7 @@ playlists=setupPlaylists({
   queue,settings,makeTrack,audioFile,nowPlaying:()=>active,notify,refresh:showTracks,discard:discardTracks
 })
 const sessionReady=setupLibrary({
+  beforeLogout:playlists.settle,
   onAccount:name=>{
     if (playlists.setUser(name) && snapshot?.tracks) {
       job?.abort()
