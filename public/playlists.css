@@ -1,0 +1,49 @@
+/* The Options window grows with its list until the folder tree needs scrolling. */
+#library-window:not(.expanded){height:auto}
+#library-window .shortcuts{flex:0 1 auto;margin-bottom:.62rem;padding-block:.48rem}
+#playlist-toggle::after{content:'';margin-left:auto;border:.39em solid transparent;border-left:.56em solid currentColor;border-right:none}
+#playlist-toggle[aria-expanded=true]::after{transform:rotate(90deg)}
+#playlist-tree{margin-block:.2rem;max-height:10rem;overflow:auto;overscroll-behavior:contain}
+#playlist-tree button{font-size:.89rem;height:1.78rem;gap:.48rem;padding:0 .4rem 0 1.35rem}
+#playlist-tree .sprite{width:1.35rem}
+#new-playlist{position:relative}
+#new-playlist:after{content:'+';position:absolute;left:2.12rem;bottom:.06rem;font:bold 1.1rem/1 Arial;color:#00b93e;-webkit-text-stroke:.055rem #002900}
+#playlist-names span,#open-list,#song-choices span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#playlist-names small{margin-left:auto;color:#575757;font-size:.9em}
+#playlist-names button[aria-current=true]{background:#dce6ff;color:#000467}
+#playlist-names button:hover{color:white;background:var(--navy)}
+#playlist-names button:hover small{color:white}
+#list-bar,#pick-source,.list-actions{display:flex;align-items:center;gap:.42rem}
+#list-bar{margin:.5rem .65rem 0}
+#list-bar button{min-width:2rem;height:1.72rem;padding:0}
+#back-queue{font-family:Arial;font-size:1.6rem}
+#open-list{flex:1}
+#tracks .list-empty{display:grid;justify-items:center;align-content:center;gap:.7rem;height:100%;font-size:1rem;color:#555}
+#tracks .list-empty button{background:var(--silver);box-shadow:var(--up);width:auto;padding-inline:1rem;color:#111}
+#list-form input{display:block;width:100%;padding:.5rem;box-shadow:var(--down);border:0;margin-top:.4rem;border-radius:0;font-size:max(1rem,16px)}
+#list-tools{display:flex;gap:.45rem;flex-wrap:wrap}
+#list-tools button{flex:auto}
+#delete-list,.list-error{color:#800}
+.list-actions{justify-content:flex-end;margin-top:.85rem}
+.list-actions button{min-width:5.3rem}
+.list-actions button:first-child{outline:1px dotted;outline-offset:-5px}
+#scope-dialog{width:min(94vw,20rem)}
+#scope-dialog::backdrop{background:transparent}
+#scope-dialog label,#song-choices label{display:flex;align-items:center;gap:.6rem;cursor:pointer;min-height:2rem}
+#scope-dialog input,#song-choices input{accent-color:#080808;width:1rem;height:1rem;flex:none}
+#pick-source button{flex:1;padding-inline:.22rem}
+#pick-source button[aria-pressed=true]{box-shadow:var(--down);background:#eee}
+#song-choices{max-height:38dvh;overflow:auto;margin-top:.5rem;padding:.45rem}
+#song-choices label:has(:checked){background:var(--navy);color:white}
+#song-choices label:has(:disabled){color:#666}
+#picker-note,#list-note,#song-choices p{font-size:.9rem}
+@media(max-width:980px){
+ #playlist-tree{max-height:clamp(8rem,34svh,18rem)}
+ #playlist-tree button{font-size:1rem;height:max(2.6rem,42px);padding-left:1.55rem}
+ #new-playlist:after{left:2.4rem;bottom:.36rem}
+ #list-bar button{min-width:2.7rem;height:2.6rem}
+ #scope-dialog label,#song-choices label,.list-actions button,#pick-source button,#list-tools button{min-height:44px}
+}
+#picker-heading{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list-picker [data-close],#list-editor [data-close]{flex:none}
+#list-editor[aria-busy=true] form,#list-picker[aria-busy=true] .list-actions{opacity:.65;pointer-events:none}

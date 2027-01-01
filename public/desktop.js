@@ -163,14 +163,13 @@ export function setupDesktop(trackOptions) {
   const menus={
     file:[add,library,control('Export...','export'),control('Share story...','share')],
     playback:[control('Play / Pause','play'),control('Previous','previous'),control('Next','next'),control('Repeat Song','repeat'),reset],
-    library:[library,queue,add],
+    library:[library,['Playlists',()=>{openPane('library-window');if (id('playlist-tree').hidden) id('playlist-toggle').click()}],queue,add],
     queue:[add,control('Repeat Song','repeat'),library],
     edit:[['Effects',presets],reset,['Mute / Unmute',click('mute')]],
-    view:[['My Library',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore],control('Wallpaper...','wallpaper-button'),['Install Drift',()=>document.querySelector('[data-install]').click()]]
+    view:[['Options',()=>openPane('library-window')],['Drift CD Player',showPlayer],queue,['Arrange Windows',restore],control('Wallpaper...','wallpaper-button'),['Install Drift',()=>document.querySelector('[data-install]').click()]]
   }
   document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openPane(el.dataset.open))
   document.querySelectorAll('[data-click]').forEach(el=>el.onclick=click(el.dataset.click))
-  document.querySelector('[data-preset]').onclick=presets
   document.querySelectorAll('[data-help]').forEach(el=>el.onclick=()=>id('help').showModal())
   for (const button of document.querySelectorAll('.presets .combo')) {
     button.onclick=()=>popup(button)

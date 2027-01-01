@@ -41,11 +41,11 @@ export async function upload(file,{title,artist},progress,signal) {
     throw error
   }
 }
-export async function songFile(song) {
+export async function songFile(song,signal) {
   if (!partSize) await session()
   const pieces=[]
   for(let part=0;part*partSize<song.size;part++) {
-    pieces.push(await call('audio','GET',{query:{id:song.id,part},binary:true}))
+    pieces.push(await call('audio','GET',{query:{id:song.id,part},binary:true,signal}))
   }
   const file=new File(pieces,song.title,{type:song.type})
   if(file.size!==song.size) throw new Error('Incomplete download.')

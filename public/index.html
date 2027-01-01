@@ -30,6 +30,7 @@
   </script>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./library.css">
+  <link rel="stylesheet" href="./playlists.css">
   <script type="module" src="./player.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
@@ -73,23 +74,22 @@
   </header>
   <div id="splash" aria-hidden="true"><div class="brand"><i class="cd-logo"></i><span class="sprite"></span></div></div>
   <main>
-    <section class="window side" id="library-window" aria-label="My Library">
-      <div class="titlebar"><i class="sprite folder"></i>My Library</div>
-      <nav class="menu" aria-label="Library menu"><button data-menu="file">File</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-help>Help</button></nav>
+    <section class="window side" id="library-window" aria-label="Options">
+      <div class="titlebar"><i class="sprite folder"></i>Options</div>
       <div class="pane shortcuts">
         <button data-click="library-button"><i class="sprite disc"></i>All Songs</button>
-        <button data-preset><i class="sprite heart"></i>Effects</button>
-        <button data-open="queue-dialog"><i class="sprite clock"></i>Play Queue</button>
-        <button class="add-song"><i class="sprite folder"></i>Add Song</button>
-        <button data-click="export"><i class="sprite folder"></i>Export Mix</button>
+        <button id="playlist-toggle" aria-expanded="false" aria-controls="playlist-tree"><i class="sprite heart"></i>Playlist</button>
+        <div id="playlist-tree" hidden>
+          <button id="new-playlist"><i class="sprite folder"></i>New Playlist</button>
+          <div id="playlist-names"></div>
+        </div>
         <button data-click="library-button"><i class="sprite folder"></i>My Account</button>
-        <button data-install><i class="cd-logo"></i>Install Drift</button>
+        <button data-install><i class="cd-logo"></i>Drift App</button>
       </div>
-      <div class="foot"><button data-click="library-button">Upload Song</button></div>
     </section>
     <section class="window player" id="player" aria-label="Music player">
       <div class="titlebar"><i class="cd-logo"></i>Drift CD Player</div>
-      <nav class="menu" aria-label="Player menu"><button data-menu="file">File</button><button data-menu="playback">Playback</button><button data-menu="library">Library</button><button data-help>Help</button></nav>
+      <nav class="menu" aria-label="Player menu"><button data-menu="file">File</button><button data-menu="playback">Playback</button><button data-menu="library">Library</button></nav>
       <div class="deck">
         <div class="art inset">
           <div class="sprite artwork"><i class="sprite"></i></div>
@@ -186,9 +186,14 @@
     <section class="window side" id="queue-dialog" aria-label="Play Queue">
       <div class="titlebar"><i class="sprite notes"></i>Play Queue</div>
       <nav class="menu" aria-label="Queue menu"><button data-menu="queue">Queue</button><button data-menu="edit">Edit</button><button data-help>Help</button></nav>
+      <div id="list-bar" hidden>
+        <button id="back-queue" title="Back to Play Queue" aria-label="Back to Play Queue">‹</button>
+        <strong id="open-list" dir="auto"></strong>
+        <button id="manage-list" aria-label="Manage playlist" title="Manage playlist">...</button>
+      </div>
       <div class="pane" id="tracks"></div>
       <div class="foot">
-        <button class="add-song" title="Add song" aria-label="Add song"><svg><use href="#i-add"/></svg></button>
+        <button id="queue-add" title="Add song" aria-label="Add song"><svg><use href="#i-add"/></svg></button>
         <button id="repeat" aria-label="Repeat song" aria-pressed="false" title="Repeat song"><svg><use href="#i-repeat"/></svg></button>
         <span id="track-count">0 tracks</span>
       </div>
@@ -196,7 +201,7 @@
   </main>
   <nav class="taskbar" aria-label="Drift">
     <button id="start" data-menu="view"><i class="cd-logo"></i>Drift</button>
-    <button data-open="library-window"><i class="sprite folder"></i><span><span class="wide">My </span>Library</span></button>
+    <button data-open="library-window"><i class="sprite folder"></i><span>Options</span></button>
     <button data-open="player" aria-pressed="true"><i class="sprite disc"></i><span><span class="wide">Drift CD </span>Player</span></button>
     <button data-open="queue-dialog" id="queue-button"><i class="sprite notes"></i><span><span class="wide">Play </span>Queue</span></button>
     <button data-click="library-button" id="account"><i class="sprite user"></i><span id="account-name">Account</span></button>
@@ -221,6 +226,7 @@
     <div class="dialog-top"><h2 id="help-title">Drift Help</h2><button data-close aria-label="Close help"><svg><use href="#i-x"/></svg></button></div>
     <p><b>Add Song</b> opens audio on this device. Drop files onto the player or select them from your device.</p>
     <p><b>Library</b> lets you sign in and upload songs to your private account.</p>
+    <p><b>Options → Playlist</b> saves playlists in this browser. Open a list and use + to add songs from the queue, your device or your signed-in library. Play a song to edit its saved mix. Export the song or the whole playlist as a ZIP.</p>
     <p><b>Effects</b> adjusts speed, ambience, vinyl noise and bass. Use <b>Equalizer</b> to shape five frequency bands independently. <b>Export</b> saves both enabled panels in your mix.</p>
     <p><b>Share</b> makes a story image or a 15-second video with your mix. Choose the start, preview the sound, then create the video. Files stay on this device until you share them.</p>
     <p>Press Space to play or pause and the arrow keys to skip five seconds.</p>
@@ -300,6 +306,36 @@
         </div>
       </div>
     </div>
+  </dialog>
+  <dialog id="list-editor" aria-labelledby="list-heading">
+    <div class="dialog-top"><h2 id="list-heading">New Playlist</h2><button data-close aria-label="Close playlist editor"><svg><use href="#i-x"/></svg></button></div>
+    <form id="list-form">
+      <label>Playlist name<input id="list-name" type="text" maxlength="60" required autocomplete="off" dir="auto"></label>
+      <p id="list-note"></p>
+      <div id="list-tools" hidden>
+        <button type="button" id="apply-mix">Apply current mix to all</button>
+        <button type="button" id="delete-list">Delete Playlist</button>
+      </div>
+      <p class="list-error" role="alert"></p>
+      <div class="list-actions"><button type="submit" id="save-list">Create</button><button type="button" data-cancel>Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="list-picker" aria-labelledby="picker-heading">
+    <div class="dialog-top"><h2 id="picker-heading">Add Songs</h2><button data-close aria-label="Close song picker"><svg><use href="#i-x"/></svg></button></div>
+    <div id="pick-source">
+      <button id="from-queue">Queue</button><button id="from-library">Library</button><button id="from-files">Device…</button>
+    </div>
+    <input type="file" id="list-files" multiple hidden accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.aif,.aiff,.webm">
+    <div id="song-choices" class="inset"></div>
+    <p id="picker-note"></p>
+    <p class="list-error" role="alert"></p>
+    <div class="list-actions"><button id="add-selected">Add Selected</button><button data-cancel>Cancel</button></div>
+  </dialog>
+  <dialog id="scope-dialog" aria-labelledby="scope-title">
+    <div class="dialog-top"><h2 id="scope-title">Export</h2><button data-close aria-label="Close export options"><svg><use href="#i-x"/></svg></button></div>
+    <label><input type="radio" name="scope" value="single" checked>Current Song</label>
+    <label><input type="radio" name="scope" value="all"><span id="entire-label">Entire Playlist</span></label>
+    <div class="list-actions"><button id="scope-next">Next</button><button data-cancel>Cancel</button></div>
   </dialog>
   <dialog id="export-dialog" aria-labelledby="export-title">
     <div class="dialog-top"><h2 id="export-title">Export song</h2><button data-close aria-label="Close export"><svg><use href="#i-x"/></svg></button></div>

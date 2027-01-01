@@ -4,13 +4,14 @@ import { readFile, writeFile } from 'node:fs/promises'
 const outdir = 'public/encoders'
 const bundles = await build({
   metafile:true,
-  entryPoints:['src/encode.js','src/movie.js'], outdir, bundle:true, format:'esm', splitting:true,
+  entryPoints:['src/encode.js','src/movie.js','src/playlist-export.js'], outdir, bundle:true, format:'esm', splitting:true,
   target:'es2020', minify:true, legalComments:'eof', logLevel:'info'
 })
 
 // Ship the upstream licenses and source/build references beside the local WASM bundles.
 const notices = ['Drift audio encoders. Source and build scripts at https://github.com/asthesunhits0/Dreamy-songs']
 for (const [name,files] of Object.entries({
+  'client-zip':['LICENSE.txt'],
   mediabunny:['LICENSE'],
   '@mediabunny/mp3-encoder':['README.md','licenses/lame/COPYING','licenses/lame/LICENSE'],
   '@mediabunny/flac-encoder':['README.md','licenses/libflac/COPYING.Xiph'],

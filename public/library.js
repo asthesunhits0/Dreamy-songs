@@ -6,7 +6,7 @@ const mb = size => (size / 1048576).toFixed(1).replace(/\.0$/,'')+' MB'
 const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>'
 const loginForm = id('library-form')
 
-export function setupLibrary({play,enqueue,remove,queued,notify}) {
+export function setupLibrary({play,enqueue,remove,queued,notify,onAccount}) {
   const dialog = id('library-dialog')
   const picker = id('library-files')
   const status = id('library-status')
@@ -15,6 +15,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
   let sessionCheck=0
   function showAccount(user) {
     id('account-name').textContent=user?.name || 'Sign in'
+    onAccount(user?.name || '')
   }
   // Restore only the taskbar label. Songs are still fetched on opening Library.
   async function checkSession() {
@@ -31,7 +32,7 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) checkSession()
   })
-  checkSession()
+  const sessionReady=checkSession()
   function say(text='',error=false) {
     status.textContent=text
     status.dataset.kind=error?'error':'info'
@@ -241,4 +242,5 @@ export function setupLibrary({play,enqueue,remove,queued,notify}) {
       }
     })
   }
+  return sessionReady
 }

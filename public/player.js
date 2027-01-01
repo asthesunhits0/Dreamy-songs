@@ -3,6 +3,8 @@ import {setupTouchRanges} from './touch.js'
 import {bands, curves} from './effects.js'
 import {spinDisc, enableUpdates} from './app.js'
 import {openPane, setupDesktop} from './desktop.js'
+import {setupPlaylists} from './playlists.js'
+import {copyMix} from './playlist-store.js'
 import {setupLibrary} from './library.js'
 import {songFile} from './library-api.js'
 import {decode, speed, Player, exportLength, renderSong} from './audio.js'
@@ -42,6 +44,21 @@ const settings = {...presets[0],on:true,eqOn:true,eq:[...curves.Flat]}
 let lastPreset = presets[0]
 const engine = new Player(settings, ended, setPlaybackUI)
 const queue = []
+let playlists, regularMix
+function playingTracks(track=active) {
+  return playlists?.find(track?.listId)?.tracks || queue
+}
+function visibleTracks() {
+  return playlists?.selectedList()?.tracks || queue
+}
+function showQueue() {
+  if (playlists.selectedList()) playlists.view(null)
+}
+function restoreMix(mix) {
+  Object.assign(settings,copyMix(mix))
+  lastPreset=presets.find(p=>p.name===mix.name) || presets[0]
+  updateSettings(false)
+}
 let active = null, pending = null, requestID = 0, intent = false
 let repeat = false, seeking = false, frame, lastVolume = 85
 const wave = waveform(id('wave'))
@@ -84,12 +101,11 @@ function setPlaybackUI() {
   document.body.classList.toggle('has-track', !!engine.buffer)
   spinDisc(playing)
   icon(play, playing && compact.matches ? 'pause':'play')
-  id('play-state').textContent = pending ? 'Loading…' : !queue.length ? 'Add a song to start' : playing ? 'Playing' :
+  id('play-state').textContent = pending ? 'Loading…' : !engine.buffer && !visibleTracks().length ? 'Add a song to start' : playing ? 'Playing' :
     engine.position && engine.position < engine.buffer.duration ? 'Paused' : 'Ready'
   label(play, playing ? 'Pause':'Play')
   id('export').disabled = !engine.buffer || !!pending
   id('share').disabled = id('export').disabled
-  $('[data-click="export"]').disabled = id('export').disabled
   seek.disabled = !engine.buffer
   if ('mediaSession' in navigator) {
     navigator.mediaSession.playbackState = !engine.buffer ? 'none' : playing ? 'playing':'paused'
@@ -102,7 +118,7 @@ function togglePlay() {
   return requestPlayback(!(pending ? intent : engine.playing))
 }
 async function requestPlayback(shouldPlay) {
-  if (!queue.length) return
+  if (shouldPlay && !engine.buffer && !pending && !visibleTracks().length) return
   // A lock-screen pause may arrive while decode or context unlock is pending.
   // Record it even when there is no running source to pause yet.
   intent = shouldPlay
@@ -116,7 +132,7 @@ async function requestPlayback(shouldPlay) {
     return
   }
   if (!intent || engine.playing) return
-  if (!engine.buffer) return loadTrack(queue[0],true)
+  if (!engine.buffer) return loadTrack(visibleTracks()[0],true)
   await startRequestedTrack(requestID)
   setPlaybackUI()
 }
@@ -139,24 +155,26 @@ function ended() {
     setPlaybackUI()
     return
   }
-  const next = queue.indexOf(active) + 1
+  const tracks=playingTracks()
+  const next = tracks.indexOf(active) + 1
   if (repeat) {
     engine.pause()
     engine.play()
     setPlaybackUI()
-  } else if (next < queue.length) loadTrack(queue[next],true)
+  } else if (next < tracks.length) loadTrack(tracks[next],true)
   else setPlaybackUI()
 }
 function skip(change) {
-  if (!queue.length) return
+  const tracks=active || pending ? playingTracks(pending || active) : visibleTracks()
+  if (!tracks.length) return
   if (change < 0 && engine.position / engine.rate > 3 && !pending) {
     engine.seek(0)
     if (!engine.playing) togglePlay()
     else setPlaybackUI()
     return
   }
-  const index = (Math.max(0,queue.indexOf(pending || active)) + change + queue.length) % queue.length
-  loadTrack(queue[index],true)
+  const index = (Math.max(0,tracks.indexOf(pending || active)) + change + tracks.length) % tracks.length
+  loadTrack(tracks[index],true)
 }
 async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
   const request = ++requestID
@@ -171,8 +189,8 @@ async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
     let audio, source = restoredFile || track.file
     if (active === track) audio = engine.buffer
     else {
-      if (track.cloud) {
-        source ??= await songFile(track.cloud)
+      if (track.cloud || track.entryId) {
+        source ??= await (track.cloud ? songFile(track.cloud) : playlists.file(track))
         if (request !== requestID) return
         const tags = await readTags(source)
         if (request !== requestID) return
@@ -187,8 +205,15 @@ async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
     if (id('toast').textContent.startsWith('Loading ')) id('toast').hidden = true
     track.duration = audio.duration
     engine.load(audio, source)
+    playlists.flush()
+    if (track.listId && !active?.listId) regularMix=copyMix(settings)
     active = track
     pending = null
+    if (track.listId) restoreMix(track.mix)
+    else if (regularMix) {
+      restoreMix(regularMix)
+      regularMix=null
+    }
     seeking = false
     wave.analyse(audio)
     updateInfo()
@@ -200,6 +225,10 @@ async function loadTrack(track, autoplay, attempts = 0, restoredFile) {
       if (error.status===401) clearLibraryQueue()
       else if (error.status===404) clearLibraryQueue(track.cloud.id)
       notify(error.message)
+      return
+    }
+    if (track.entryId) {
+      notify(track.cloud ? error.message : 'Could not open this song. Remove it from the playlist and add it again.')
       return
     }
     const previousIndex = queue.indexOf(track)
@@ -243,21 +272,31 @@ function removeTrack(track) {
   setPlaybackUI()
 }
 function showDurations() {
-  const rate=speed(settings)
+  const visible=visibleTracks()
   id('tracks').querySelectorAll('time').forEach((el,i)=>{
-    const track=queue[i]
+    const track=visible[i]
+    if (!track) return // The previous list may still be painted during account changes.
+    const rate=speed(track.listId ? track.mix : settings)
     el.textContent=track===pending ? '…' : track.duration ? time(track.duration/rate) : ''
   })
 }
 function showTracks() {
+  const visible=visibleTracks()
   const tracks = id('tracks')
   const scroll=tracks.scrollTop
   tracks.replaceChildren()
   for (const button of document.querySelectorAll('.transport button, .info .combo, #repeat')) {
-    button.disabled = !queue.length
+    button.disabled = !active && !pending && !visible.length
   }
-  id('track-count').textContent=queue.length+(queue.length===1?' track':' tracks')
-  for (const track of queue) {
+  id('track-count').textContent=visible.length+(visible.length===1?' track':' tracks')
+  if (!visible.length && playlists?.selectedList()) {
+    const empty=document.createElement('div')
+    empty.className='list-empty'
+    empty.innerHTML='No songs yet<button>Add Songs</button>'
+    empty.querySelector('button').onclick=()=>id('queue-add').click()
+    tracks.append(empty)
+  }
+  for (const track of visible) {
     const row = document.createElement('div')
     const current = track === active
     row.className = 'track' + (current?' current':'')
@@ -273,11 +312,14 @@ function showTracks() {
       else loadTrack(track,true)
     }
     row.append(btn)
-    if (!current && pending !== track) {
+    if (track.listId || (!current && pending !== track)) {
       const remove = document.createElement('button')
       remove.innerHTML = svg('x')
       label(remove,'Remove '+track.title)
-      remove.onclick = () => removeTrack(track)
+      remove.onclick = () => {
+        if (!track.listId) return removeTrack(track)
+        if (confirm('Remove “'+track.title+'” and its mix from this playlist?')) playlists.remove(track)
+      }
       row.append(remove)
     }
     tracks.append(row)
@@ -285,20 +327,25 @@ function showTracks() {
   showDurations()
   tracks.scrollTop=scroll
 }
+function audioFile(file) {
+  return /^audio\//.test(file.type) || /\.(mp3|m4a|mp4|wav|flac|ogg|weba|webm|oga|opus|aac|aiff?|caf|alac)$/i.test(file.name)
+}
+function makeTrack(file) {
+  const name = file.name.replace(/\.[^.]+$/,'').replace(/_/g,' ')
+  const [first,...rest] = name.split(/\s[-–—]\s/)
+  const title = rest.join(' – ') || first || file.name
+  const artist = rest.length ? first : 'Local audio'
+  return {file,title,artist,art:'./media/dusk.webp'}
+}
 function addFiles(files) {
-  const songs = [...files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|mp4|wav|flac|ogg|weba|webm|oga|opus|aac|aiff?|caf|alac)$/i.test(f.name))
+  const songs = [...files].filter(audioFile)
   if (!songs.length) {
     notify('Choose an audio file, such as MP3, WAV, M4A or FLAC.')
     return
   }
   openPane('player')
-  const additions = songs.map(file => {
-    const name = file.name.replace(/\.[^.]+$/,'').replace(/_/g,' ')
-    const [first,...rest] = name.split(/\s[-–—]\s/)
-    const title = rest.join(' – ') || first || file.name
-    const artist = rest.length ? first : 'Local audio'
-    return {file,title,artist,art:'./media/dusk.webp'}
-  })
+  showQueue()
+  const additions = songs.map(makeTrack)
   queue.push(...additions)
   loadTrack(additions[0],true)
   // Only keep file references in the queue. Decode one song at a time.
@@ -343,7 +390,7 @@ document.addEventListener('drop',event => {
   $('.drop').hidden = true
   if (event.dataTransfer.files.length && !document.querySelector('dialog[open]')) addFiles(event.dataTransfer.files)
 })
-setupDesktop(kind=>queue.map(track=>[
+setupDesktop(kind=>(active ? playingTracks() : visibleTracks()).map(track=>[
   kind==='artists' ? track.artist+' — '+track.title : track.title,
   ()=>{if (track!==active || pending) loadTrack(track,true)}
 ]))
@@ -479,7 +526,8 @@ id('eq-enable').onclick = () => {
   updateSettings()
 }
 
-function updateSettings() {
+function updateSettings(remember=true) {
+  if (remember && active) playlists.remember(active)
   updateEqualizer()
   document.body.classList.toggle('bypass',!settings.on)
   id('dream').setAttribute('aria-checked',String(settings.on))
@@ -555,6 +603,16 @@ function releaseDownload() {
 }
 function presentFormat() {
   const format = selectedFormat()
+  render.hidden=false
+  save.hidden=progress.hidden=true
+  releaseDownload()
+  if (snapshot.batch) {
+    const count=snapshot.tracks.length
+    $('#export-summary p').textContent=count+(count===1?' song':' songs')+' · ZIP archive'
+    exportInfo.textContent='Each song uses its own saved effects and EQ. Keep Drift open until the ZIP is ready.'
+    render.querySelector('span').textContent='Download ZIP · '+format.toUpperCase()
+    return
+  }
   const {length,mode,settings} = snapshot
   const seconds = length/44100
   const bytes = {mp3:seconds*40000, m4a:seconds*32000, wav:length*4+44}[format]
@@ -563,28 +621,69 @@ function presentFormat() {
   const applied = [settings.on && 'effects', settings.eqOn && 'equalizer'].filter(Boolean)
   exportInfo.textContent = (applied.length ? 'Includes your '+applied.join(' and ')+'.' : 'Original speed with both panels off.')+' Audio stays on this device.'
   render.querySelector('span').textContent = 'Download '+format.toUpperCase()
-  render.hidden = false
-  save.hidden = progress.hidden = true
-  releaseDownload()
 }
 formats.onchange = presentFormat
-id('export').onclick = () => {
-  if (!active || !engine.buffer) return
-  snapshot = {
-    track:active, buffer:engine.buffer, settings:{...settings,eq:[...settings.eq]},
-    length:exportLength(engine.buffer,settings),
-    mode:settings.on ? id('preset-name').textContent : 'Original speed'
-  }
-  $('#export-summary img').src = active.art
-  $('#export-summary strong').textContent = active.title
+const scopeDialog=id('scope-dialog')
+function openExport(batch) {
+  snapshot.batch=batch
+  id('export-title').textContent=batch?'Export playlist':'Export song'
+  $('#export-summary img').src=snapshot.track.art
+  $('#export-summary strong').textContent=batch?snapshot.listName:snapshot.track.title
   presentFormat()
   exportDialog.showModal()
 }
+id('export').onclick = () => {
+  if (!active || !engine.buffer || pending) return
+  const list=playlists.find(active.listId)
+  // Freeze the choice at click time, even if playback advances during export.
+  snapshot = {
+    track:active, buffer:engine.buffer, settings:copyMix(settings),
+    length:exportLength(engine.buffer,settings),
+    mode:settings.on ? id('preset-name').textContent : 'Original speed',
+    listName:list?.name,
+    tracks:list?.tracks.map(t=>({...t,mix:copyMix(t===active?settings:t.mix)}))
+  }
+  if (!list) return openExport(false)
+  const count=list.tracks.length
+  id('entire-label').textContent='Entire Playlist ('+count+(count===1?' song)':' songs)')
+  scopeDialog.querySelector('[value=single]').checked=true
+  scopeDialog.showModal()
+}
+scopeDialog.onclose=()=>{if (!exportDialog.open) snapshot=null}
+id('scope-next').onclick=()=>{
+  const batch=scopeDialog.querySelector('[value=all]').checked
+  scopeDialog.close()
+  openExport(batch)
+}
+async function exportPlaylist(data,format,signal) {
+  const {tracks}=data
+  let number=1
+  try {
+    const {playlistZip}=await import('./encoders/playlist-export.js')
+    return await playlistZip(tracks,format,signal,async (track,onProgress)=>{
+      let buffer=data.buffer
+      if (track.entryId!==data.track.entryId) {
+        const file=await (track.cloud?songFile(track.cloud,signal):playlists.file(track))
+        if (signal.aborted) return
+        buffer=await decode(await file.arrayBuffer())
+      }
+      if (!signal.aborted) return renderSong(buffer,track.mix,signal,onProgress,format)
+    },(i,percent)=>{
+      if (signal.aborted) return
+      number=i+1
+      progress.value=Math.floor((i*100+percent)/tracks.length)
+      exportInfo.textContent='Song '+number+' of '+tracks.length+' · '+tracks[i].title+' · '+progress.value+'%'
+    })
+  } catch (error) {
+    if (signal.aborted) return
+    throw new Error('ZIP stopped at song '+number+'. '+(error.status || /^(For longer|Couldn’t load)/.test(error.message) ? error.message : 'Check the file, connection and available storage.'))
+  }
+}
 render.onclick = async () => {
   if (job || !snapshot) return
-  const {buffer, settings, track} = snapshot
+  const {buffer, settings, track, batch, listName} = snapshot
   const format = selectedFormat()
-  const name = format.toUpperCase()
+  const name = batch?'ZIP':format.toUpperCase()
   job = new AbortController()
   const {signal} = job
   formats.disabled = true
@@ -593,7 +692,7 @@ render.onclick = async () => {
   progress.value = 0
   exportInfo.textContent = 'Preparing '+name+'…'
   try {
-    const blob = await renderSong(buffer,settings,signal,percent => {
+    const blob = batch ? await exportPlaylist(snapshot,format,signal) : await renderSong(buffer,settings,signal,percent => {
       if (signal.aborted) return
       const value = Math.floor(percent)
       if (value <= progress.value) return
@@ -603,8 +702,8 @@ render.onclick = async () => {
     if (signal.aborted) return
     downloadURL = URL.createObjectURL(blob)
     save.href = downloadURL
-    const base = track.title.replace(/[^\p{L}\p{N} ()_-]/gu,'').trim().slice(0,95) || 'Song'
-    save.download = base+' - Drift.'+format
+    const base = (batch?listName:track.title).replace(/[^\p{L}\p{N} ()_-]/gu,'').trim().slice(0,95) || 'Song'
+    save.download = base+' - Drift.'+(batch?'zip':format)
     save.textContent = 'Save '+name
     progress.hidden = true
     save.hidden = false
@@ -614,7 +713,7 @@ render.onclick = async () => {
     if (signal.aborted) return
     progress.hidden = true
     render.hidden = false
-    exportInfo.textContent = /^(For longer|Couldn’t load)/.test(error.message) ? error.message :
+    exportInfo.textContent = /^(ZIP stopped|For longer|Couldn’t load)/.test(error.message) ? error.message :
       'Couldn’t create '+name+'. Try a shorter song or another format.'
   } finally {
     if (!signal.aborted) {
@@ -661,7 +760,9 @@ if ('mediaSession' in navigator) {
 setPlaybackUI()
 
 function clearLibraryQueue(songId) {
-  const matches=track=>track?.cloud && (!songId || track.cloud.id===songId)
+  discardTracks(track=>track?.cloud && (!songId || track.cloud.id===songId))
+}
+function discardTracks(matches) {
   const reset=matches(active) || matches(pending)
   if (reset) {
     ++requestID
@@ -670,6 +771,10 @@ function clearLibraryQueue(songId) {
     if (matches(active)) {
       engine.load(null)
       active=null
+      if (regularMix) {
+        restoreMix(regularMix)
+        regularMix=null
+      }
       id('cover').removeAttribute('src')
       id('title').textContent=id('title').title=id('artist').textContent=''
       id('title').classList.remove('long')
@@ -682,7 +787,8 @@ function clearLibraryQueue(songId) {
     }
   }
   for (const track of [...queue]) if (matches(track)) removeTrack(track)
-  if (reset && queue.length) loadTrack(queue[0],false)
+  if (reset && queue.length && !active) loadTrack(queue[0],false)
+  else if (reset) setPlaybackUI()
 }
 function enqueue(song) {
   let track=queue.find(t=>t.cloud?.id===song.id)
@@ -693,16 +799,31 @@ function enqueue(song) {
   }
   return track
 }
-setupLibrary({
-  play:song=>{openPane('player');loadTrack(enqueue(song),true)},
-  enqueue,remove:clearLibraryQueue,notify,
+playlists=setupPlaylists({
+  queue,settings,makeTrack,audioFile,nowPlaying:()=>active,notify,refresh:showTracks,discard:discardTracks
+})
+const sessionReady=setupLibrary({
+  onAccount:name=>{
+    if (playlists.setUser(name) && snapshot?.tracks) {
+      job?.abort()
+      scopeDialog.close()
+      exportDialog.close()
+    }
+  },
+  play:song=>{showQueue();openPane('player');loadTrack(enqueue(song),true)},
+  enqueue,notify,
+  remove:songId=>{
+    if (songId) playlists.removeCloud(songId)
+    clearLibraryQueue(songId)
+  },
   queued:id=>queue.some(t=>t.cloud?.id===id)
 })
 
 enableUpdates({
-  busy:()=>engine.playing || pending || seeking || job || id('library-dialog').hasAttribute('aria-busy'),
+  busy:()=>engine.playing || pending || seeking || job || playlists.busy() || id('library-dialog').hasAttribute('aria-busy'),
   snapshot:()=>({
-    queue:queue.map(({title,artist,file,cloud,duration})=>({title,artist,file,cloud,duration})),
+    queue:queue.map(({title,artist,file,cloud,duration,mix,fileKey})=>({title,artist,file,cloud,duration,mix,fileKey})),
+    listId:active?.listId, entryId:active?.entryId, regularMix,
     current:queue.indexOf(active), cloudFile:active?.cloud ? engine.file : null,
     position:engine.position, settings, preset:lastPreset.name, repeat,
     volume:volume.value, lastVolume, equalizer:id('eq-tab').getAttribute('aria-selected')==='true'
@@ -718,9 +839,16 @@ enableUpdates({
     updateSettings()
     if (state.equalizer) id('eq-tab').click()
     for (const track of state.queue) queue.push({...track,art:'./media/dusk.webp'})
-    const current = queue[state.current]
+    let current = queue[state.current]
+    if (state.listId) {
+      await sessionReady
+      await playlists.ready()
+      current=playlists.find(state.listId)?.tracks.find(t=>t.entryId===state.entryId)
+      if (current) playlists.view(current.listId)
+    }
     if (current) {
       await loadTrack(current,false,0,state.cloudFile)
+      if (current.listId) regularMix=state.regularMix
       if (active===current && !engine.playing) engine.seek(state.position)
     }
     setPlaybackUI()

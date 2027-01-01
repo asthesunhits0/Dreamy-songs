@@ -49,7 +49,7 @@ const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 let prompt, installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone
 function explain() {
   confirm.hidden = !prompt || installed
-  install.lastChild.textContent = installed ? 'Drift App' : 'Install Drift'
+  install.title = installed ? 'Drift App' : 'Install Drift'
   guide.textContent = installed ? 'Drift is installed.' : prompt ? 'Add Drift to this device and open it in its own window.'
     : apple ? 'In Safari, tap Share, then Add to Home Screen. Enable Open as Web App if shown and tap Add.'
     : 'Choose Install Drift from the browser menu, or Add to Home Screen on Android. In Safari on Mac, choose File → Add to Dock.'
